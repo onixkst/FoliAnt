@@ -1,0 +1,328 @@
+{
+  "models": [
+    {
+      "name": "qwen3:8b",
+      "model": "qwen3:8b",
+      "modified_at": "2026-11-04T02:40:00.6707+03:00",
+      "size": 5225388164,
+      "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen3",
+        "families": [
+          "qwen3"
+        ],
+        "parameter_size": "8.2B",
+        "quantization_level": "Q4_K_M",
+        "context_length": 40960,
+        "embedding_length": 4096,
+        "runner": "ggml"
+      },
+      "capabilities": [
+        "completion",
+        "tools",
+        "thinking"
+      ]
+    },
+    {
+      "name": "qwen3.5:35b-a3b",
+      "model": "qwen3.5:35b-a3b",
+      "modified_at": "2026-11-02T19:02:30.1480433+03:00",
+      "size": 22069592181,
+      "digest": "72aac7c28be8ff9b81c2a270eb489c88e6d822a76ec0cb7bf34d965768848567",
+      "details": {
+        "parent_model": "qwen35-validation-20261004:35b-a3b-q4",
+        "format": "gguf",
+        "family": "qwen35moe",
+        "families": [
+          "qwen35moe"
+        ],
+        "parameter_size": "34.7B",
+        "quantization_level": "Q4_K_M",
+        "context_length": 262144,
+        "embedding_length": 2048,
+        "runner": "llamacpp"
+      },
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ]
+    },
+    {
+      "name": "gemma4:12b-it-qat",
+      "model": "gemma4:12b-it-qat",
+      "modified_at": "2026-11-02T19:02:28.8987357+03:00",
+      "size": 7151003754,
+      "digest": "38044be4f923e5a55264ed7df4eaac2676651a905f735197c504045140c02bd3",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "gemma4",
+        "families": [
+          "gemma4"
+        ],
+        "parameter_size": "11.9B",
+        "quantization_level": "Q4_0",
+        "context_length": 262144,
+        "embedding_length": 3840,
+        "runner": "ggml"
+      },
+      "capabilities": [
+        "completion",
+        "vision",
+        "audio",
+        "tools",
+        "thinking"
+      ]
+    },
+    {
+      "name": "qwen3.5:9b-q4_K_M",
+      "model": "qwen3.5:9b-q4_K_M",
+      "modified_at": "2026-11-02T19:02:28.1993131+03:00",
+      "size": 6550825550,
+      "digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+      "details": {
+        "parent_model": "model.gguf",
+        "format": "gguf",
+        "family": "qwen35",
+        "families": [
+          "qwen35"
+        ],
+        "parameter_size": "9.0B",
+        "quantization_level": "Q4_K_M",
+        "context_length": 262144,
+        "embedding_length": 4096,
+        "runner": "llamacpp"
+      },
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ]
+    },
+    {
+      "name": "qwen3:14b",
+      "model": "qwen3:14b",
+      "modified_at": "2026-11-02T19:02:27.4080936+03:00",
+      "size": 9276198565,
+      "digest": "bdbd181c33f2ed1b31c972991882db3cf4d192569092138a7d29e973cd9debe8",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen3",
+        "families": [
+          "qwen3"
+        ],
+        "parameter_size": "14.8B",
+        "quantization_level": "Q4_K_M",
+        "context_length": 40960,
+        "embedding_length": 5120,
+        "runner": "ggml"
+      },
+      "capabilities": [
+        "completion",
+        "tools",
+        "thinking"
+      ]
+    },
+    {
+      "name": "gemma4:26b-a4b-it-qat",
+      "model": "gemma4:26b-a4b-it-qat",
+      "modified_at": "2026-11-02T19:02:26.6470617+03:00",
+      "size": 15634199946,
+      "digest": "2dd70431afed94dd3688d790443768c1487ed086b57147ff083851116ae4c4e4",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "gemma4",
+        "families": [
+          "gemma4"
+        ],
+        "parameter_size": "25.2B",
+        "quantization_level": "Q4_0",
+        "context_length": 262144,
+        "embedding_length": 2816,
+        "runner": "ggml"
+      },
+      "capabilities": [
+        "completion",
+        "vision",
+        "tools",
+        "thinking"
+      ]
+    },
+    {
+      "name": "bge-m3:567m",
+      "model": "bge-m3:567m",
+      "modified_at": "2026-11-02T19:02:25.9146767+03:00",
+      "size": 1157672605,
+      "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "bert",
+        "families": [
+          "bert"
+        ],
+        "parameter_size": "566.70M",
+        "quantization_level": "F16",
+        "context_length": 8192,
+        "embedding_length": 1024,
+        "runner": "ggml"
+      },
+      "capabilities": [
+        "embedding"
+      ]
+    },
+    {
+      "name": "embeddinggemma-2:270m",
+      "model": "embeddinggemma-2:270m",
+      "modified_at": "2026-11-02T19:02:24.8955573+03:00",
+      "size": 303957438,
+      "digest": "c21dd30c1e38444d3b4faa091407b6fa97221447b4965d74931d43d7f09bbbfd",
+      "details": {
+        "parent_model": "sha256-111e84992a0406bacb70d11dddd8874001c783cc56b82c462ec82a2f5b8d08b1",
+        "format": "gguf",
+        "family": "gemma-embedding2",
+        "families": [
+          "gemma-embedding2"
+        ],
+        "parameter_size": "271.00M",
+        "quantization_level": "Q8_0",
+        "context_length": 262144,
+        "embedding_length": 512,
+        "runner": "llamacpp"
+      },
+      "capabilities": [
+        "embedding"
+      ]
+    },
+    {
+      "name": "embeddinggemma-2:440m",
+      "model": "embeddinggemma-2:440m",
+      "modified_at": "2026-11-02T19:02:23.9637654+03:00",
+      "size": 671046782,
+      "digest": "7d8dc01c0a055ae309b84b1383ed1fc9ec465d93c25ce78dc2ed8b668d3d04bd",
+      "details": {
+        "parent_model": "models/blobs/sha256-111e84992a0406bacb70d11dddd8874001c783cc56b82c462ec82a2f5b8d08b1",
+        "format": "gguf",
+        "family": "gemma-embedding2",
+        "families": [
+          "gemma-embedding2"
+        ],
+        "parameter_size": "271.00M",
+        "quantization_level": "Q8_0",
+        "context_length": 262144,
+        "embedding_length": 512,
+        "runner": "llamacpp"
+      },
+      "capabilities": [
+        "embedding",
+        "vision"
+      ]
+    },
+    {
+      "name": "embeddinggemma-2:570m",
+      "model": "embeddinggemma-2:570m",
+      "modified_at": "2026-11-02T19:02:23.0584894+03:00",
+      "size": 917764190,
+      "digest": "899c39804f831c8d42916e58f5faabcb0417975d8ad152eceafd17f27f4fa08f",
+      "details": {
+        "parent_model": "models/blobs/sha256-111e84992a0406bacb70d11dddd8874001c783cc56b82c462ec82a2f5b8d08b1",
+        "format": "gguf",
+        "family": "gemma-embedding2",
+        "families": [
+          "gemma-embedding2"
+        ],
+        "parameter_size": "271.00M",
+        "quantization_level": "Q8_0",
+        "context_length": 262144,
+        "embedding_length": 512,
+        "runner": "llamacpp"
+      },
+      "capabilities": [
+        "embedding",
+        "vision",
+        "audio"
+      ]
+    },
+    {
+      "name": "embeddinggemma-2:740m",
+      "model": "embeddinggemma-2:740m",
+      "modified_at": "2026-11-02T19:02:21.7584882+03:00",
+      "size": 1284852670,
+      "digest": "f4981a15b99858ad1f2e0729416e526be7b4f428291b40082b9e4f7b27b5f62f",
+      "details": {
+        "parent_model": "embeddinggemma-2:740m-q8_0",
+        "format": "gguf",
+        "family": "gemma-embedding2",
+        "families": [
+          "gemma-embedding2"
+        ],
+        "parameter_size": "271.00M",
+        "quantization_level": "Q8_0",
+        "context_length": 262144,
+        "embedding_length": 512,
+        "runner": "llamacpp"
+      },
+      "capabilities": [
+        "embedding",
+        "vision",
+        "audio"
+      ]
+    },
+    {
+      "name": "qwen3-embedding:0.6b",
+      "model": "qwen3-embedding:0.6b",
+      "modified_at": "2026-11-02T19:02:20.8176665+03:00",
+      "size": 639150858,
+      "digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+      "details": {
+        "parent_model": "/Users/ollama/.ollama/models/blobs/sha256-06507c7b42688469c4e7298b0a1e16deff06caf291cf0a5b278c308249c3e439",
+        "format": "gguf",
+        "family": "qwen3",
+        "families": [
+          "qwen3"
+        ],
+        "parameter_size": "595.78M",
+        "quantization_level": "Q8_0",
+        "context_length": 32768,
+        "embedding_length": 1024,
+        "runner": "ggml"
+      },
+      "capabilities": [
+        "tools",
+        "thinking",
+        "embedding"
+      ]
+    },
+    {
+      "name": "qwen3-embedding:4b",
+      "model": "qwen3-embedding:4b",
+      "modified_at": "2026-11-02T19:02:19.6641612+03:00",
+      "size": 2496704041,
+      "digest": "df5bd2e3c74cd8d069d21dc038f1b359fcdc9458fce1c99bd43c9eb1518ff907",
+      "details": {
+        "parent_model": "/Users/ollama/.ollama/models/blobs/sha256-2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b",
+        "format": "gguf",
+        "family": "qwen3",
+        "families": [
+          "qwen3"
+        ],
+        "parameter_size": "4.0B",
+        "quantization_level": "Q4_K_M",
+        "context_length": 40960,
+        "embedding_length": 2560,
+        "runner": "ggml"
+      },
+      "capabilities": [
+        "tools",
+        "embedding"
+      ]
+    }
+  ]
+}

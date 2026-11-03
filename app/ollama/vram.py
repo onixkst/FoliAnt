@@ -1,7 +1,8 @@
 """Оценка VRAM (п. 5.5 ТЗ): «влезет ли модель с таким контекстом в видеопамять». Всегда приблизительная.
 
 веса ≈ размер файла модели
-KV-кэш ≈ 2 × слои × голов_KV × размер_головы × num_ctx × байт_на_элемент × параллельных_запросов
+KV-кэш = Σ по слоям голов_KV × (длина_K + длина_V) × min(num_ctx, окно) × байт_на_элемент × параллельных_запросов
+(слои со скользящим окном ограничены окном, рекуррентные слои KV не имеют — ТЗ: 2 × слои × голов_KV × голова × num_ctx)
 плюс запас на служебные буферы (настраиваемая константа, по умолчанию 0.75 ГБ).
 """
 from __future__ import annotations
@@ -16,7 +17,7 @@ MB = 1024 ** 2
 # байт на элемент KV-кэша (q8_0: 34 байта на 32 значения, q4_0: 18 байт на 32)
 KV_BYTES = {"f16": 2.0, "q8_0": 34 / 32, "q4_0": 18 / 32}
 TIGHT_MARGIN_GB = 1.0        # «зелёный» — запас больше 1 ГБ (п. 5.5)
-DEFAULT_OVERHEAD_GB = 0.75
+DEFAULT_OVERHEAD_GB = 0.5       # калибровка по реальному /api/ps (qwen3:8b, ctx 4096): факт 5.20 ГиБ при веса+KV = 5.43
 
 
 @dataclass
@@ -41,6 +42,14 @@ class VramEstimate:
 
 def kv_cache_bytes(m: ModelInfo, num_ctx: int, kv_type: str = "f16", parallel: int = 1) -> tuple[float, list[str]]:
     reasons: list[str] = []
+    bpe = KV_BYTES.get(kv_type, 2.0)
+    par = max(1, parallel)
+    if m.kv_profile:      # пословный расчёт: слои со скользящим окном, рекуррентные слои, разные головы KV
+        total = sum(c * h * (kl + vl) * (min(num_ctx, w) if w else num_ctx) * bpe
+                    for c, h, kl, vl, w in m.kv_profile) * par + m.ssm_state_bytes * par
+        if m.kv_rough:
+            reasons.append("rough_arch")
+        return float(total), reasons
     layers, heads_kv = m.layers, m.heads_kv
     head_dim = m.head_dim
     if head_dim is None and m.embedding_length and m.heads:
@@ -52,7 +61,7 @@ def kv_cache_bytes(m: ModelInfo, num_ctx: int, kv_type: str = "f16", parallel: i
         return approx * GB, reasons
     if m.kv_rough:
         reasons.append("rough_arch")
-    per_token = 2 * layers * heads_kv * head_dim * KV_BYTES.get(kv_type, 2.0)
+    per_token = 2 * layers * heads_kv * head_dim * bpe
     return per_token * num_ctx * max(1, parallel), reasons
 
 

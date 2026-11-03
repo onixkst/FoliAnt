@@ -1,0 +1,56 @@
+DocLens verify_env  2026-11-04 02:41:45  Windows-11-10.0.26100-SP0
+
+[ OK ] V01  Python
+         3.12.10 64bit (C:\Users\asetek\AppData\Local\Programs\Python\Python312\python.exe)
+[ OK ] V02  ОС и кодировки (UTF-8)
+         Windows-11-10.0.26100-SP0; utf8_mode=0; fs=utf-8; locale=cp1252; stdout=utf-8
+[ OK ] V03  SQLite: версия, FTS5, WAL
+         sqlite 3.49.1; FTS5 ok (кириллица ищется: 1); journal=wal
+[ OK ] V04  Библиотеки программы
+         fastapi 0.162.0, uvicorn 0.54.0, httpx 0.28.1, numpy 2.5.4, psutil 7.2.2, pypdfium2 5.14.0, openpyxl 3.1.5, snowballstemmer 3.1.1, rapidfuzz 3.14.6
+[ OK ] V05  pywebview и WebView2
+         pywebview 6.2.1; WebView2=156.0.4314.58; API диалогов: FileDialog
+[ OK ] V06  Edge / Chrome для режима --app
+         edge: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+[ OK ] V07  Видеокарта (nvidia-smi)
+         NVIDIA GeForce RTX 4060, 8188, 1407
+[ OK ] V08  Порт на 127.0.0.1
+         свободный порт 55436
+[ OK ] V09  Пути с кириллицей и пробелами, UTF-8 в дочерних процессах
+         путь C:\Users\asetek\AppData\Local\Temp\Тест j61sc_z2\папка с пробелом\вложенная\файл — тест.md; stdout='Привет, мир! Ёё\r\nкириллица в stdout'; stderr=''
+[ OK ] V10  Завершение дерева процессов (taskkill /T /F)
+         kill_process_tree=True, потомков было 2, живых после: [], за 0.57 с
+[ OK ] V11  Свободное место на диске
+         67.6 ГБ свободно на диске проекта
+[ OK ] V12  Сервер DocLens: старт, API, MIME, SSE (демо-режим)
+         v0.1.0; js MIME=text/javascript; SSE first='event: snapshot'; fts5=True
+[ OK ] V20  Ollama: /api/version
+         http://127.0.0.1:11434: 0.40.11
+[ OK ] V20b ollama --version (CLI)
+         ollama version is 0.40.11
+[ OK ] V21  Ollama: /api/tags
+         13 моделей: qwen3:8b, qwen3.5:35b-a3b, gemma4:12b-it-qat, qwen3.5:9b-q4_K_M, qwen3:14b, gemma4:26b-a4b-it-qat, bge-m3:567m, embeddinggemma-2:270m, embeddinggemma-2:440m, embeddinggemma-2:570m, embeddinggemma-2:740m, qwen3-embedding:0.6b
+[ OK ] V22  Ollama: /api/show — поля capabilities и model_info
+         capabilities у 13 из 13; образец qwen3:8b arch=qwen3 keys={'qwen3.attention.head_count': 32, 'qwen3.attention.head_count_kv': 8, 'qwen3.attention.key_length': 128, 'qwen3.block_count': 36, 'qwen3.context_length': 40960, 'qwen3.embedding_length': 4096}
+[ OK ] V23  Ollama: /api/ps — size, size_vram, expires_at
+         поля: ['context_length', 'details', 'digest', 'expires_at', 'model', 'name', 'runner', 'size', 'size_vram']; qwen3:8b: 5586592726/5586592726
+[ OK ] V24  Ollama: /api/embed (input списком), модель bge-m3:567m
+         векторов: 2, размерность: 1024; ключи ответа: ['embeddings', 'load_duration', 'model', 'prompt_eval_count', 'total_duration']
+[ OK ] V30  Docling: интерпретатор и версии
+         python 3.12.10; docling 2.143.0, docling-slim 2.143.0, docling-core 2.104.0, docling-ibm-models 4.0.4, docling-parse 7.23.1, torch 2.6.0+cu124, easyocr 1.7.2, rapidocr 3.10.0, onnxruntime 1.31.1, pypdfium2 5.14.0; импорт ok
+[ OK ] V31  Docling: page_range в convert()
+         параметры convert: ['self', 'source', 'headers', 'raises_on_error', 'max_num_pages', 'max_file_size', 'page_range', 'progress_callback']
+[ OK ] V32  Docling: export_to_markdown(page_no=…, page_break_placeholder=…)
+         page_no=True, page_break_placeholder=True
+[ OK ] V33  Docling: OCR-классы и поля PdfPipelineOptions
+         OCR: ['EasyOcrOptions', 'KserveV2OcrOptions', 'NemotronOcrOptions', 'OcrAutoOptions', 'OcrMacOptions', 'RapidOcrOptions', 'TesseractCliOcrOptions', 'TesseractOcrOptions']; OcrMode=['full_page', 'layout_regions', 'pdf_aware_layout_regions', 'default']; поля классов: {'EasyOcrOptions': {'lang': True, 'mode': True, 'force_full_page_ocr': False}, 'TesseractOcrOptions': {'lang': True, 'mode': True, 'force_full_page_ocr': False}, 'TesseractCliOcrOptions': {'lang': True, 'mode': True, 'force_full_page_ocr': False}, 'RapidOcrOptions': {'lang': True, 'mode': True, 'force_full_page_ocr': False}}; PdfPipelineOptions: ['accelerator_options', 'allow_external_plugins', 'artifacts_path', 'batch_polling_interval_seconds', 'chart_extraction_options', 'code_formula_options', 'do_chart_extraction', 'do_code_enrichment', 'do_formula_enrichment', 'do_ocr', 'do_picture_classification', 'do_picture_description', 'do_table_structure', 'document_timeout', 'enable_remote_services', 'extract_form_fields', 'force_backend_text', 'generate_page_images', 'generate_parsed_pages', 'generate_picture_images', 'generate_table_images', 'heading_hierarchy_options', 'images_scale', 'layout_batch_size', 'layout_options', 'ocr_batch_size', 'ocr_options', 'picture_classification_options', 'picture_description_options', 'queue_max_size', 'stage_shutdown_timeout_seconds', 'table_batch_size', 'table_structure_options', 'use_reading_order_separators']
+[ OK ] V34  Docling: форматы ввода и устройства
+         форматы: ['docx', 'doc', 'rtf', 'pptx', 'ppt', 'html', 'mhtml', 'image', 'pdf', 'asciidoc', 'md', 'csv', 'xlsx', 'xls', 'odt', 'ods', 'odp', 'xml_uspto', 'xml_jats', 'xml_xbrl', 'xml_doclang', 'dclx', 'mets_gbs', 'json_docling', 'audio', 'video', 'vtt', 'latex', 'email', 'epub', 'boxnote', 'iwork_pages', 'iwork_keynote', 'iwork_numbers', 'ebcdic', 'afp']; устройства: ['auto', 'cpu', 'cuda', 'mps', 'xpu']
+[ OK ] V35  torch и CUDA
+         torch 2.6.0+cu124; cuda=True; GPU: [{'name': 'NVIDIA GeForce RTX 4060', 'total_gb': 8.0}]
+[ OK ] V36  OCR-движки
+         пакеты: {'easyocr': '1.7.2', 'rapidocr': '3.10.0', 'onnxruntime': '1.31.1'}; tesseract CLI: C:\Users\asetek\AppData\Local\Tesseract-OCR\tesseract.EXE
+[ OK ] V37  Docling: папка моделей (artifacts_path)
+         C:\Users\asetek\.cache\docling\models: ['EasyOcr', 'RapidOcr', 'docling-project--CodeFormulaV2', 'docling-project--DocumentFigureClassifier-v2.5', 'docling-project--docling-layout-heron', 'docling-project--docling-layout-heron-onnx', 'docling-project--docling-models']
+
+Итого: OK=26, WARN=0, FAIL=0, SKIP=0

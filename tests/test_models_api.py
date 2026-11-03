@@ -162,3 +162,9 @@ def test_json_settings_hidden_from_generic_settings_page(mc):
     hidden = {x["key"] for x in d if x["hidden"]}
     assert {"model.params", "models.llm", "ollama.server_env", "gpu.manual_vram_gb"} <= hidden
     assert "ollama.exe" not in hidden and "ollama.timeout_s" not in hidden
+
+
+def test_ollama_env_endpoint(mc, monkeypatch):
+    monkeypatch.setenv("OLLAMA_KV_CACHE_TYPE", "q8_0")
+    d = mc.get("/api/ollama/env").json()["vars"]
+    assert d["OLLAMA_KV_CACHE_TYPE"]["value"] == "q8_0"

@@ -42,6 +42,13 @@ async def ollama_stop(request: Request):
     return {"stopped": await svc(request).ollama.stop_server()}
 
 
+@router.get("/ollama/env")
+async def ollama_env():
+    """Переменные OLLAMA_* в окружении пользователя (по ним видно, как настроен сервер, запущенный не программой)."""
+    from .. import platform_win
+    return {"vars": platform_win.read_env_vars("OLLAMA_")}
+
+
 @router.get("/models")
 async def list_models(request: Request, refresh: bool = True):
     o = svc(request).ollama

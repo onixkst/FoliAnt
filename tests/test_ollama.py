@@ -259,9 +259,107 @@ def test_parse_model_from_samples():
     assert emb.kind == "embedding" and emb.context_length == 2048
 
 
-def test_parse_model_real_arch_with_key_length():
-    m = parse_model({"name": "qwen3.5:35b-a3b", "size": 24_000_000_000}, sample("ollama_show_qwen35moe.json"))
-    assert (m.layers, m.heads, m.heads_kv, m.head_dim, m.context_length) == (40, 16, 2, 256, 262144)
+REAL = DATA / "real"          # реальные ответы Ollama 0.40.11 с ПК пользователя (verify_env --dump-samples)
+
+
+def real_models():
+    tags = {m["name"]: m for m in json.loads((REAL / "ollama_tags.json").read_text(encoding="utf-8"))["models"]}
+    out = {}
+    for name, tag in tags.items():
+        fn = REAL / ("ollama_show_" + name.replace(":", "_") + ".json")
+        if fn.exists():
+            out[name] = parse_model(tag, json.loads(fn.read_text(encoding="utf-8")))
+    return out
+
+
+def test_real_models_parse_and_classify_like_the_users_ollama():
+    ms = real_models()
+    assert len(ms) == 13 or len(ms) == 12 or len(ms) >= 11
+    llm = {"qwen3:8b", "qwen3:14b", "qwen3.5:9b-q4_K_M", "qwen3.5:35b-a3b", "gemma4:12b-it-qat", "gemma4:26b-a4b-it-qat"}
+    emb = {"bge-m3:567m", "embeddinggemma-2:270m", "embeddinggemma-2:440m", "embeddinggemma-2:570m", "embeddinggemma-2:740m",
+           "qwen3-embedding:0.6b", "qwen3-embedding:4b"}
+    for name, m in ms.items():
+        if name in llm:
+            assert m.kind == "llm" and m.kind_source == "capabilities" and "completion" in m.capabilities, name
+        if name in emb:
+            assert m.kind == "embedding" and m.kind_source == "capabilities", name     # в т.ч. qwen3-embedding: есть tools+thinking, но нет completion
+    assert ms["qwen3:8b"].context_length == 40960 and ms["bge-m3:567m"].context_length == 8192
+    assert ms["embeddinggemma-2:440m"].capabilities == ["embedding", "vision"]
+
+
+def test_real_gemma4_per_layer_kv_profile():
+    """gemma4: 5 из 6 слоёв — скользящее окно 1024 (8 голов KV, K/V по 256), каждый 6-й — глобальный (1–2 головы, K/V по 512)."""
+    m = real_models()["gemma4:12b-it-qat"]
+    assert m.kv_profile == [[40, 8, 256, 256, 1024], [8, 1, 512, 512, None]] and not m.kv_rough
+    kv8, _ = vram.kv_cache_bytes(m, 8192)
+    expected = 40 * 8 * 512 * 1024 * 2 + 8 * 1 * 1024 * 8192 * 2       # SWA ограничен окном; глобальные — на весь контекст
+    assert kv8 == expected and kv8 / GIB == pytest.approx(0.44, abs=0.01)
+    assert vram.kv_cache_bytes(m, 4096)[0] < vram.kv_cache_bytes(m, 32768)[0] < 1.0 * GIB     # почти не растёт с контекстом
+    m26 = real_models()["gemma4:26b-a4b-it-qat"]
+    assert m26.kv_profile == [[25, 8, 256, 256, 1024], [5, 2, 512, 512, None]]
+
+
+def test_real_qwen35_recurrent_layers_have_no_kv():
+    """qwen3.5: `attention.recurrent_layers` — рекуррентные (SSM) слои без KV; KV только у каждого 4-го слоя."""
+    m = real_models()["qwen3.5:9b-q4_K_M"]
+    assert m.kv_profile == [[8, 4, 256, 256, None]] and not m.kv_rough
+    kv, _ = vram.kv_cache_bytes(m, 8192)
+    assert kv == 8 * 4 * 512 * 8192 * 2 + m.ssm_state_bytes and 40e6 < m.ssm_state_bytes < 80e6
+    moe = real_models()["qwen3.5:35b-a3b"]
+    assert moe.kv_profile == [[10, 2, 256, 256, None]] and (moe.layers, moe.heads_kv, moe.head_dim) == (40, 2, 256)
+
+
+def test_real_qwen3_standard_profile_matches_classic_formula():
+    m = real_models()["qwen3:8b"]
+    assert m.kv_profile == [[36, 8, 128, 128, None]]
+    assert vram.kv_cache_bytes(m, 8192)[0] == 2 * 36 * 8 * 128 * 2 * 8192          # формула ТЗ
+
+
+def test_vram_estimate_calibrated_against_real_ps_fact():
+    """Факт с вашего ПК: qwen3:8b загружен с context_length=4096 → size = size_vram = 5 586 592 726 (5.20 ГиБ)."""
+    ps = json.loads((REAL / "ollama_ps.json").read_text(encoding="utf-8"))["models"][0]
+    assert ps["context_length"] == 4096 and ps["size"] == ps["size_vram"] and ps["runner"]
+    m = real_models()["qwen3:8b"]
+    est = vram.estimate(m, 4096, available_mb=6735)
+    f = vram.compare_with_fact(est, ps)
+    assert f["gpu_fraction"] == 1.0 and not f["partly_on_cpu"]
+    assert 0 <= f["estimate_diff"] <= 0.25            # оценка консервативна (не занижает) и в пределах 25 % от факта
+    # правило сверки молчит, пока расхождение в допуске
+    assert "VRAM_ESTIMATE_OFF" not in codes(rules.check_run(rules.RunContext(
+        True, {"qwen3:8b": m}, {**P.DEFAULTS, "num_ctx": 4096}, "scan", "qwen3:8b", estimate=est, gpu_known=True, ps=[ps])))
+
+
+def test_real_gpu_sample_with_model_loaded():
+    g = G.parse_query_csv((REAL / "nvidia_smi.csv").read_text(encoding="utf-8"))[0]
+    assert (g.name, g.total_mb, g.free_mb) == ("NVIDIA GeForce RTX 4060", 8188, 1407)
+    ps = json.loads((REAL / "ollama_ps.json").read_text(encoding="utf-8"))["models"]
+    avail = vram.available_vram_mb(g.free_mb, g.total_mb, ps)
+    assert avail == pytest.approx(1407 + 5586592726 / 1024 ** 2)      # свободная + занятая самой Ollama
+
+
+def test_all_real_models_have_sane_estimates_on_8gb_card():
+    levels = {name: vram.estimate(m, 8192, available_mb=7015).level for name, m in real_models().items() if m.kind == "llm"}
+    assert levels["qwen3:8b"] in ("green", "yellow")
+    assert levels["qwen3.5:9b-q4_K_M"] in ("yellow", "red")           # файл 6.1 ГиБ + буферы на карте с ~6.9 ГиБ свободных — на грани
+    assert vram.estimate(real_models()["qwen3.5:9b-q4_K_M"], 4096, available_mb=7015).level == "yellow"
+    # огромный контекст для gemma4 почти бесплатен по KV (скользящее окно) — ограничивает только размер весов
+    g12 = real_models()["gemma4:12b-it-qat"]
+    assert vram.estimate(g12, 65536, available_mb=11320).kv_gb < 1.5 and vram.estimate(g12, 65536, available_mb=11320).level == "green"
+    assert levels["qwen3:14b"] == "red" and levels["qwen3.5:35b-a3b"] == "red" and levels["gemma4:26b-a4b-it-qat"] == "red"
+
+
+def test_real_embed_response_format():
+    d = json.loads((REAL / "ollama_embed.json").read_text(encoding="utf-8"))
+    assert d["model"].startswith("bge-m3") and isinstance(d["embeddings"], list) and len(d["embeddings"]) == 2
+    assert "load_duration" in d or "total_duration" in d
+
+
+def test_sliding_window_without_layer_pattern_is_assumed_and_rough():
+    show = {"model_info": {"general.architecture": "gemma3", "gemma3.block_count": 12, "gemma3.attention.head_count": 8,
+                           "gemma3.attention.head_count_kv": 4, "gemma3.embedding_length": 512, "gemma3.attention.key_length": 64,
+                           "gemma3.attention.sliding_window": 1024}}
+    m = parse_model({"name": "g", "size": GIB}, show)
+    assert m.kv_rough and sum(g[0] for g in m.kv_profile) == 12 and any(g[4] is None for g in m.kv_profile)
 
 
 def test_parse_model_without_show_or_arch_is_rough():
@@ -387,8 +485,8 @@ def test_estimate_8gb_card_is_yellow_and_larger_ctx_is_red():
     m = qwen8b()
     avail = 7015                                                          # свободно на RTX 4060
     e = vram.estimate(m, 8192, available_mb=avail)
-    assert e.weights_gb == pytest.approx(5_200_000_000 / GIB) and e.overhead_gb == 0.75
-    assert e.total_gb == pytest.approx(5_200_000_000 / GIB + 1.125 + 0.75, abs=1e-6)
+    assert e.weights_gb == pytest.approx(5_200_000_000 / GIB) and e.overhead_gb == 0.5
+    assert e.total_gb == pytest.approx(5_200_000_000 / GIB + 1.125 + 0.5, abs=1e-6)
     assert e.level == "yellow" and 0 <= e.margin_gb <= 1 and not e.rough
     assert vram.estimate(m, 1024, available_mb=avail).level == "green"    # на 8 ГБ «зелёный» только при крошечном контексте
     assert vram.estimate(m, 4096, available_mb=avail).level == "yellow"
@@ -470,7 +568,7 @@ def test_vram_rules_and_context_fix():
     fix = next(w for w in red if w["code"] == "VRAM_EXCEEDED")["fix"]
     assert fix["kind"] == "set_param" and fix["key"] == "num_ctx" and fix["value"] % 1024 == 0 and 2048 <= fix["value"] < 16384
     assert vram.estimate(m, fix["value"], available_mb=7015).level in ("green", "yellow")   # предложенный контекст реально влезает
-    assert fix["value"] == 8192                                      # «зелёного» контекста ≥ 2048 на 8 ГБ нет → берём «жёлтый»
+    assert vram.estimate(m, fix["value"], available_mb=7015).level == "green"       # на 8 ГБ «зелёный» есть при небольшом контексте
     est12 = vram.estimate(m, 40960, available_mb=11320)
     f12 = rules._ctx_fix(est12, 40960)
     assert f12 and vram.estimate(m, f12["value"], available_mb=11320).level == "green"   # на 12 ГБ — зелёный

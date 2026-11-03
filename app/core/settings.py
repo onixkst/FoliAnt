@@ -74,7 +74,7 @@ DEFINITIONS: tuple[SettingDef, ...] = (
     SettingDef("ui.show_advanced", "bool", False, "ui", hidden=True),
     SettingDef("gpu.manual_vram_gb", "float", 0.0, "models", min=0, max=512, hidden=True),
     SettingDef("gpu.index", "int", 0, "models", min=0, max=16, hidden=True),
-    SettingDef("vram.overhead_gb", "float", 0.75, "models", min=0, max=8, hidden=True),
+    SettingDef("vram.overhead_gb", "float", 0.5, "models", min=0, max=8, hidden=True),
     SettingDef("vram.kv_cache_type", "enum", "f16", "models", options=("f16", "q8_0", "q4_0"), hidden=True),
     SettingDef("vram.parallel", "int", 1, "models", min=1, max=64, hidden=True),
     SettingDef("docling.python", "str", "", "paths"),

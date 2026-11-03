@@ -168,3 +168,34 @@ def test_pure_windows_path_semantics_used_by_naming():
     # опора для M2: D:\docs\a\b.pdf → a__b.md считается по относительным частям
     rel = PureWindowsPath(r"D:\docs\a\b.pdf").relative_to(PureWindowsPath(r"D:\docs")).with_suffix("")
     assert "__".join(rel.parts) == "a__b"
+
+
+def test_read_env_vars_process_and_windows_registry():
+    class Key:
+        def __init__(self, items): self.items = items
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    class FakeWinreg:
+        HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE = "HKCU", "HKLM"
+        data = {("HKCU", "Environment"): [("Path", "x", 1), ("OLLAMA_KV_CACHE_TYPE", "q8_0", 1), ("ollama_num_parallel", "2", 1)],
+                ("HKLM", r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"): [("OLLAMA_MODELS", r"D:\Модели", 1)]}
+
+        @classmethod
+        def OpenKey(cls, hive, path):
+            if (hive, path) not in cls.data:
+                raise OSError
+            return Key(cls.data[(hive, path)])
+
+        @staticmethod
+        def EnumValue(key, i):
+            if i >= len(key.items):
+                raise OSError
+            return key.items[i]
+
+    env = pw.read_env_vars("OLLAMA_", environ={"OLLAMA_HOST": "0.0.0.0", "PATH": "x"}, winreg_module=FakeWinreg, windows=True)
+    assert env == {"OLLAMA_HOST": {"value": "0.0.0.0", "source": "process"},
+                   "OLLAMA_KV_CACHE_TYPE": {"value": "q8_0", "source": "user"},
+                   "OLLAMA_NUM_PARALLEL": {"value": "2", "source": "user"},
+                   "OLLAMA_MODELS": {"value": r"D:\Модели", "source": "machine"}}
+    assert pw.read_env_vars("OLLAMA_", environ={"OLLAMA_X": "1"}, windows=False) == {"OLLAMA_X": {"value": "1", "source": "process"}}

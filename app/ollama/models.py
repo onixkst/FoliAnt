@@ -29,7 +29,9 @@ class ModelInfo:
     heads_kv: int | None = None
     embedding_length: int | None = None
     head_dim: int | None = None            # key_length, если модель его задаёт
-    kv_rough: bool = False                 # архитектура с нестандартным KV-кэшем (SWA, SSM): оценка грубая
+    kv_rough: bool = False                 # параметров архитектуры недостаточно или часть догадка: оценка грубая
+    kv_profile: list[list[int | None]] | None = None   # группы слоёв с KV-кэшем: [число, голов_KV, длина_K, длина_V, окно|None]
+    ssm_state_bytes: int = 0               # фиксированное состояние рекуррентных (SSM) слоёв, не зависит от контекста
     kind: str = "llm"                      # llm | embedding
     kind_source: str = "default"           # capabilities | heuristic | manual | default
     show_error: str | None = None
@@ -90,10 +92,68 @@ def parse_model(tag: dict[str, Any], show: dict[str, Any] | None, override: str 
         raw = key(suffix)
         if isinstance(raw, list) and raw:
             setattr(m, attr, max(int(x) for x in raw if x))
-    m.kv_rough = any(("sliding_window" in k or ".ssm." in k or "linear_attention" in k or "full_attention_interval" in k)
-                     for k in info) or None in (m.layers, m.heads_kv, m.embedding_length)
+    m.kv_profile, m.ssm_state_bytes, m.kv_rough = build_kv_profile(arch, info, m)
     m.kind, m.kind_source = classify(name, m.capabilities, arch, m.family, override)
     return m
+
+
+def _per_layer(value: Any, n: int) -> list[int | None]:
+    """Значение может быть числом на всю модель или списком по слоям (gemma4: 8 у SWA-слоёв, 1–2 у глобальных)."""
+    if isinstance(value, list):
+        vals = [_int(x) for x in value]
+        return (vals + [vals[-1] if vals else None] * n)[:n]
+    return [_int(value)] * n
+
+
+def build_kv_profile(arch: str, info: dict[str, Any], m: "ModelInfo") -> tuple[list[list[int | None]] | None, int, bool]:
+    """Описать KV-кэш по слоям (форматы проверены на реальных ответах Ollama 0.40.11).
+
+    * `attention.recurrent_layers` (qwen3.5): True — рекуррентный (SSM) слой без KV, только фиксированное состояние;
+    * `attention.sliding_window_pattern` + `attention.sliding_window` (gemma4): True — слой со скользящим окном,
+      его кэш ограничен окном; у таких слоёв свои `key_length_swa` / `value_length_swa`;
+    * `head_count_kv` — число или список по слоям.
+    Возвращает (профиль, байт фиксированного состояния SSM, оценка_грубая).
+    """
+    n = m.layers or 0
+    if not n:
+        return None, 0, True
+    g = lambda s: info.get(f"{arch}.{s}")  # noqa: E731
+    hkv = _per_layer(g("attention.head_count_kv"), n)
+    if all(h is None for h in hkv):
+        return None, 0, True
+    head_dim = m.embedding_length // m.heads if (m.embedding_length and m.heads) else None
+    klen = _int(g("attention.key_length")) or head_dim
+    vlen = _int(g("attention.value_length")) or klen
+    if not klen:
+        return None, 0, True
+    klen_swa = _int(g("attention.key_length_swa")) or klen
+    vlen_swa = _int(g("attention.value_length_swa")) or vlen
+    window = _int(g("attention.sliding_window"))
+    pattern = g("attention.sliding_window_pattern")
+    recurrent = g("attention.recurrent_layers")
+    rough = False
+    if window and not isinstance(pattern, list):
+        rough = True                       # окно есть, а раскладка по слоям не сообщена: предполагаем 5 локальных : 1 глобальный
+        pattern = [(i % 6) != 5 for i in range(n)]
+    groups: dict[tuple, int] = {}
+    n_rec = 0
+    for i in range(n):
+        if isinstance(recurrent, list) and i < len(recurrent) and recurrent[i]:
+            n_rec += 1
+            continue
+        h = hkv[i]
+        if not h:
+            continue
+        if window and isinstance(pattern, list) and i < len(pattern) and pattern[i]:
+            key = (h, klen_swa, vlen_swa, window)
+        else:
+            key = (h, klen, vlen, None)
+        groups[key] = groups.get(key, 0) + 1
+    ssm_inner, ssm_state = _int(g("ssm.inner_size")), _int(g("ssm.state_size"))
+    ssm_bytes = n_rec * ssm_inner * ssm_state * 4 if (n_rec and ssm_inner and ssm_state) else 0
+    if n_rec and not ssm_bytes:
+        rough = True
+    return [[c, *k] for k, c in groups.items()], ssm_bytes, rough
 
 
 class ModelCatalog:

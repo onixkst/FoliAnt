@@ -1,7 +1,7 @@
 import { html, useEffect, useState, useRef } from '../lib.js';
 import { useStore, state } from '../store.js';
 import { t, tn } from '../i18n.js';
-import { post, put } from '../api.js';
+import { get, post, put } from '../api.js';
 import { Icon } from '../icons.js';
 import { formatBytes } from '../format.js';
 import { PageHeader, TrafficLight, HelpButton, Switch } from '../components/common.js';
@@ -135,6 +135,14 @@ function ServerEnvCard({ status }) {
   const spec = useStore((s) => s.paramsSpec);
   const own = status && (status.started_by_app || (status.state !== 'connected' && status.can_start));
   const setVar = (k, v) => saveSetting('ollama.server_env', { ...env, [k]: v });
+  const [detected, setDetected] = useState({});
+  useEffect(() => { get('/ollama/env').then((r) => setDetected(r.vars)).catch(() => {}); }, [status?.state]);
+  const useDetected = () => {
+    const kv = detected.OLLAMA_KV_CACHE_TYPE?.value;
+    if (['f16', 'q8_0', 'q4_0'].includes(kv)) saveSetting('vram.kv_cache_type', kv);
+    const par = Number(detected.OLLAMA_NUM_PARALLEL?.value);
+    if (par >= 1) saveSetting('vram.parallel', par);
+  };
   return html`<section class="card"><h2>${t('models.server_env')}</h2>
     ${own ? html`<p class="muted">${t('models.server_env.own')}</p>
       <div class="form-grid two">${SERVER_ENV.map(([k, help]) => {
@@ -145,7 +153,9 @@ function ServerEnvCard({ status }) {
             : html`<input class="input" value=${env[k] || ''} placeholder=${t('param.auto')} onChange=${(e) => setVar(k, e.target.value)} />`}</label>`;
       })}</div>`
       : html`<p class="muted">${t('models.server_env.foreign')}</p>
-        <ul class="env-list">${SERVER_ENV.map(([k, help]) => html`<li><code>${k}</code> <${HelpButton} id=${help} /></li>`)}</ul>`}
+        <ul class="env-list">${SERVER_ENV.map(([k, help]) => html`<li><code>${k}</code> <${HelpButton} id=${help} />
+          ${detected[k] ? html` — <b>${detected[k].value}</b> <span class="muted">(${t(`models.env.source.${detected[k].source}`)})</span>` : html` <span class="muted">— ${t('models.env.unset')}</span>`}</li>`)}</ul>
+        ${detected.OLLAMA_KV_CACHE_TYPE || detected.OLLAMA_NUM_PARALLEL ? html`<div class="row"><button type="button" class="btn small" onClick=${useDetected}>${t('models.env.use_in_estimate')}</button></div>` : null}`}
   </section>`;
 }
 

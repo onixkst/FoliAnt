@@ -151,6 +151,15 @@ def c_gpu():
     return OK, "; ".join(line.strip() for line in r.stdout.strip().splitlines())
 
 
+@check("V25", "Переменные OLLAMA_* в окружении (влияют на память и скорость)")
+def c_ollama_env():
+    from app import platform_win
+    env = platform_win.read_env_vars("OLLAMA_")
+    if not env:
+        return OK, "не заданы — действуют значения Ollama по умолчанию"
+    return OK, "; ".join(f"{k}={v['value']} ({v['source']})" for k, v in sorted(env.items()))
+
+
 @check("V08", "Порт на 127.0.0.1")
 def c_port():
     with socket.socket() as s:
@@ -398,7 +407,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     global SAMPLES_DIR
     SAMPLES_DIR = Path(a.dump_samples) if a.dump_samples else None
-    for fn in (c_python, c_encoding, c_sqlite, c_modules, c_webview, c_browsers, c_gpu, c_port, c_cyrillic, c_killtree, c_disk):
+    for fn in (c_python, c_encoding, c_sqlite, c_modules, c_webview, c_browsers, c_gpu, c_ollama_env, c_port, c_cyrillic, c_killtree, c_disk):
         fn()
     if not a.skip_server:
         c_server()

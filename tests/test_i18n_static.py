@@ -116,6 +116,7 @@ def test_dynamic_key_families_exist():
         "size.{}": ["b", "kb", "mb", "gb", "tb"],
         "counter.{}": ["found"],
         "models.state.{}": ["connected", "down", "not_found", "unknown"],
+        "models.env.source.{}": ["process", "user", "machine"],
         "models.gpu.state.{}": ["ok", "not_found", "failed"],
         "models.group.{}": ["llm", "embedding"],
         "models.kind.mark_{}": ["llm", "embedding"],

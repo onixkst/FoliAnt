@@ -140,6 +140,43 @@ def common_places() -> list[tuple[str, Path]]:
     return out
 
 
+# --- Переменные окружения (Ollama для Windows читает пользовательские переменные) ---------
+
+def read_env_vars(prefix: str = "OLLAMA_", *, environ: dict[str, str] | None = None, winreg_module: object | None = None,
+                  windows: bool | None = None) -> dict[str, dict[str, str]]:
+    """Переменные с заданным префиксом: процесс, пользовательские и системные (реестр Windows).
+
+    Возвращает {имя: {"value": …, "source": process|user|machine}}; значение из реестра приоритетнее переменной процесса не считается:
+    для сервера Ollama, запущенного из трея, важны именно пользовательские/системные переменные.
+    """
+    out: dict[str, dict[str, str]] = {}
+    for k, v in (os.environ if environ is None else environ).items():
+        if k.upper().startswith(prefix):
+            out[k.upper()] = {"value": v, "source": "process"}
+    win = is_windows() if windows is None else windows
+    if win:
+        wr = winreg_module
+        if wr is None:
+            try:
+                import winreg as wr  # type: ignore[no-redef]
+            except ImportError:
+                return out
+        places = (("user", wr.HKEY_CURRENT_USER, "Environment"),  # type: ignore[attr-defined]
+                  ("machine", wr.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"))  # type: ignore[attr-defined]
+        for source, hive, path in places:
+            try:
+                with wr.OpenKey(hive, path) as key:  # type: ignore[attr-defined]
+                    i = 0
+                    while True:
+                        name, value, _ = wr.EnumValue(key, i)  # type: ignore[attr-defined]
+                        i += 1
+                        if name.upper().startswith(prefix):
+                            out[name.upper()] = {"value": str(value), "source": source}
+            except OSError:
+                continue
+    return out
+
+
 # --- Браузеры и WebView2 -----------------------------------------------------
 
 def find_browsers(

@@ -149,14 +149,14 @@
   },
   "vram_estimate": {
     "title": "Video memory estimate",
-    "what": "An approximate calculation: model weights (file size) + KV cache (2 × layers × KV heads × head size × context × bytes × parallelism) + 0.75 GB service overhead.",
+    "what": "An approximate calculation: model weights (file size) + KV cache (per layer: KV heads × (K length + V length) × min(context, window) × bytes × parallelism; recurrent layers have no KV) + 0.5 GB service overhead.",
     "more": "Larger context and parallelism — bigger KV cache.",
     "less": "Smaller context, stronger KV or model quantization — less memory.",
     "recommend": "Traffic light: green — more than 1 GB of headroom; yellow — fits barely; red — does not fit, some layers go to the CPU. The estimate is approximate and compared with the fact from /api/ps.",
     "when": "Look at it before a long scan and when choosing num_ctx.",
     "recommend_8gb": "On an 8 GB card an 8B Q4 model at context 8192 is usually “yellow”: if speed dropped, reduce the context.",
     "recommend_12gb": "On 12 GB the headroom is usually “green” for models up to 14B in Q4 at context up to 16384.",
-    "todo_verify": "Sliding-window or SSM models use the KV cache differently — the estimate is pessimistic."
+    "todo_verify": "The layer layout comes from model_info; if it is not fully reported, part of the KV cache is assumed."
   },
   "manual_vram": {
     "title": "Video memory entered manually",
