@@ -145,6 +145,7 @@ def c_gpu():
         return WARN, "nvidia-smi не найден: оценка VRAM потребует ручного ввода объёма"
     r = subprocess.run([exe, "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"],
                        capture_output=True, text=True, timeout=20)
+    dump("nvidia_smi.csv", r.stdout or r.stderr)
     if r.returncode:
         return WARN, f"код {r.returncode}: {(r.stderr or r.stdout).strip()[:200]}"
     return OK, "; ".join(line.strip() for line in r.stdout.strip().splitlines())
@@ -243,6 +244,19 @@ def c_server():
 
 
 # ------------------------------------- Ollama ----------------------------------------
+SAMPLES_DIR: Path | None = None     # куда сохранять «сырые» ответы Ollama/nvidia-smi (--dump-samples)
+
+
+def dump(name: str, data: Any) -> None:
+    """Сохранить образец ответа (для тестов и сверки формата): без содержимого документов, векторы обрезаются."""
+    if SAMPLES_DIR is None:
+        return
+    SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
+    safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in name)
+    text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=2)
+    (SAMPLES_DIR / safe).write_text(text, encoding="utf-8")
+
+
 def check_ollama(url: str) -> None:
     url = url.rstrip("/")
     try:
@@ -252,12 +266,15 @@ def check_ollama(url: str) -> None:
         for code in ("V21", "V22", "V23", "V24"):
             record(code, "Ollama (пропущено)", SKIP, "Ollama недоступна")
         return
+    dump("ollama_version.json", v)
     record("V20", "Ollama: /api/version", OK, f"{url}: {v.get('version')}")
     cli = shutil.which("ollama")
     if cli:
         r = subprocess.run([cli, "--version"], capture_output=True, text=True, timeout=15)
         record("V20b", "ollama --version (CLI)", OK, (r.stdout + r.stderr).strip()[:150])
-    tags = http(f"{url}/api/tags").get("models", [])
+    raw_tags = http(f"{url}/api/tags")
+    dump("ollama_tags.json", raw_tags)
+    tags = raw_tags.get("models", [])
     record("V21", "Ollama: /api/tags", OK if tags else WARN,
            f"{len(tags)} моделей: " + ", ".join(m["name"] for m in tags[:12]) if tags else "моделей нет")
     llm = emb = None
@@ -268,6 +285,7 @@ def check_ollama(url: str) -> None:
         except Exception as exc:  # noqa: BLE001
             record("V22", f"Ollama: /api/show {m['name']}", FAIL, str(exc))
             continue
+        dump(f"ollama_show_{m['name']}.json", show)
         caps = show.get("capabilities")
         caps_by_model[m["name"]] = caps
         info = show.get("model_info") or {}
@@ -281,7 +299,9 @@ def check_ollama(url: str) -> None:
            f"capabilities у {len(caps_by_model) - len(no_caps)} из {len(caps_by_model)}; "
            + (f"без capabilities: {no_caps[:5]} (будет эвристика по имени); " if no_caps else "")
            + (f"образец {llm[0]} arch={llm[1]} keys={llm[2]}" if llm else "LLM не найдена"))
-    ps = http(f"{url}/api/ps").get("models", [])
+    raw_ps = http(f"{url}/api/ps")
+    dump("ollama_ps.json", raw_ps)
+    ps = raw_ps.get("models", [])
     if ps:
         fields = sorted(ps[0])
         miss = [f for f in ("size", "size_vram", "expires_at") if f not in ps[0]]
@@ -294,6 +314,7 @@ def check_ollama(url: str) -> None:
         try:
             r = http(f"{url}/api/embed", {"model": emb, "input": ["первый текст", "second text"]}, timeout=120)
             embs = r.get("embeddings")
+            dump("ollama_embed.json", {**r, "embeddings": [e[:8] for e in (embs or [])]})
             ok = isinstance(embs, list) and len(embs) == 2 and isinstance(embs[0], list)
             record("V24", f"Ollama: /api/embed (input списком), модель {emb}", OK if ok else FAIL,
                    f"векторов: {len(embs) if embs else 0}, размерность: {len(embs[0]) if ok else '?'}; ключи ответа: {sorted(r)}")
@@ -372,7 +393,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--skip-ollama", action="store_true")
     ap.add_argument("--skip-server", action="store_true", help="не запускать пробный сервер DocLens")
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "verify_report")
+    ap.add_argument("--dump-samples", nargs="?", const=str(ROOT / "data" / "verify_samples"), default=None,
+                    help="сохранить сырые ответы Ollama и nvidia-smi в папку (по умолчанию data/verify_samples) — для сверки формата")
     a = ap.parse_args(argv)
+    global SAMPLES_DIR
+    SAMPLES_DIR = Path(a.dump_samples) if a.dump_samples else None
     for fn in (c_python, c_encoding, c_sqlite, c_modules, c_webview, c_browsers, c_gpu, c_port, c_cyrillic, c_killtree, c_disk):
         fn()
     if not a.skip_server:
@@ -390,6 +415,8 @@ def main(argv: list[str] | None = None) -> int:
     a.out.with_suffix(".json").write_text(json.dumps({"results": RESULTS, "python": sys.version, "platform": platform.platform()},
                                                      ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nОтчёт сохранён: {a.out.with_suffix('.txt')} (и .json) — пришлите этот файл.")
+    if SAMPLES_DIR is not None:
+        print(f"Образцы ответов сохранены в {SAMPLES_DIR} — приложите эту папку архивом (содержимого документов в них нет).")
     return 1 if any(r["status"] == FAIL for r in RESULTS) else 0
 
 

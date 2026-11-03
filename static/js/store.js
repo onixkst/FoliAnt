@@ -15,6 +15,9 @@ export const state = {
   rev: 0,                  // растёт при смене языка: перерисовать всё
   help: null,              // id открытой справки
   picker: null,            // состояние выбора файлов
+  modelsData: null,        // ответ /api/models
+  gpu: null,               // ответ /api/gpu
+  paramsSpec: null,        // /api/params/spec
   exitDialog: false,       // открыт диалог выхода
   exited: null,            // null | 'quit' | 'background' — экран после выхода
   exitClosed: false,       // окно закрыто программой

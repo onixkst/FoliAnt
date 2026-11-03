@@ -8,6 +8,7 @@ import { post, put, get } from '../api.js';
 import { taskTitle, mergeLog } from '../events.js';
 import { Segmented, CopyButton, saveTextFile } from './common.js';
 import { toast } from '../store.js';
+import { WarningList } from './warnings.js';
 
 const ACTIVE = ['queued', 'running', 'paused', 'cancelling'];
 const METRICS = ['tokens_per_s', 'prompt_tokens', 'vram_gb', 'gpu_util'];
@@ -111,16 +112,6 @@ function Counters({ task }) {
     ${task.warnings.length ? html`<span class="counter warn"><${Icon} name="alert" size=${14} /> <b>${task.warnings.length}</b> ${t('task.warnings')}</span>` : null}
     ${task.errors.length ? html`<span class="counter err"><${Icon} name="alert" size=${14} /> <b>${task.errors.length}</b> ${t('task.errors')}</span>` : null}
   </div>`;
-}
-
-export function WarningList({ warnings }) {
-  if (!warnings.length) return null;
-  return html`<ul class="warn-list">${warnings.map((w, i) => html`<li key=${i} class=${`warn-item lvl-${w.level}`}>
-    <${Icon} name=${w.level === 'info' ? 'info' : 'alert'} size=${16} />
-    <div><b>${has(`warn.${w.code}.title`) ? t(`warn.${w.code}.title`, w.params) : w.code}</b>
-      ${has(`warn.${w.code}.body`) ? html`<div>${t(`warn.${w.code}.body`, w.params)}</div>` : null}
-      ${has(`warn.${w.code}.action`) ? html`<div class="muted">${t(`warn.${w.code}.action`, w.params)}</div>` : null}
-    </div></li>`)}</ul>`;
 }
 
 function ErrorList({ task }) {

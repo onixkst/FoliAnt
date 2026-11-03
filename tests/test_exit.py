@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-import threading
 import time
 import types
 import urllib.request
@@ -12,7 +11,7 @@ import urllib.request
 import pytest
 from fastapi.testclient import TestClient
 
-from app import desktop, platform_win
+from app import desktop
 from app.config import COOKIE_NAME, AppConfig
 from app.main import create_app
 from app.window import WindowControl

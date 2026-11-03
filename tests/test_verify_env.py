@@ -98,6 +98,22 @@ def test_verify_env_end_to_end(fake_ollama, stub_docling, tmp_path, monkeypatch,
     assert "Отчёт сохранён" in capsys.readouterr().out
 
 
+def test_verify_env_dump_samples(fake_ollama, tmp_path):
+    import verify_env
+    verify_env.RESULTS.clear()
+    d = tmp_path / "samples"
+    verify_env.SAMPLES_DIR = d
+    try:
+        verify_env.check_ollama(fake_ollama)
+    finally:
+        verify_env.SAMPLES_DIR = None
+    names = {p.name for p in d.iterdir()}
+    assert {"ollama_version.json", "ollama_tags.json", "ollama_ps.json", "ollama_embed.json"} <= names
+    assert any(n.startswith("ollama_show_qwen3_8b") for n in names)
+    emb = json.loads((d / "ollama_embed.json").read_text(encoding="utf-8"))
+    assert all(len(v) == 8 for v in emb["embeddings"])               # векторы обрезаны: образец компактный
+
+
 def test_verify_env_reports_ollama_down_without_crashing(tmp_path):
     import verify_env
     verify_env.RESULTS.clear()

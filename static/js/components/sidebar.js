@@ -24,10 +24,10 @@ function OllamaStatus() {
     const id = setInterval(poll, 10000);
     return () => { stop = true; clearInterval(id); };
   }, []);
-  const cls = o.state === 'connected' ? 'ok' : o.state === 'down' ? 'err' : 'idle';
+  const cls = o.state === 'connected' ? 'ok' : (o.state === 'down' || o.state === 'not_found') ? 'err' : 'idle';
   return html`<div class="ollama-status" title=${o.url || ''}>
     <span class=${`dot ${cls}`} aria-hidden="true"></span>
-    <span>${o.state === 'connected' ? t('ollama.connected', { version: o.version }) : o.state === 'down' ? t('ollama.down') : t('ollama.unknown')}</span></div>`;
+    <span>${o.state === 'connected' ? t('ollama.connected', { version: o.version }) : o.state === 'down' ? t('ollama.down') : o.state === 'not_found' ? t('ollama.not_found') : t('ollama.unknown')}</span></div>`;
 }
 
 function ActiveTask() {

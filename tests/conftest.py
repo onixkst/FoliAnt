@@ -63,8 +63,8 @@ def free_port() -> int:
 
 
 @pytest.fixture(scope="session")
-def fake_ollama():
-    """Заглушка Ollama отдельным процессом (как в демо-режиме)."""
+def _fake_ollama_proc():
+    """Заглушка Ollama отдельным процессом (как в демо-режиме); общий процесс на все тесты."""
     proc = subprocess.Popen([sys.executable, str(ROOT / "tools" / "fake_ollama.py"), "--port", "0"],
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     port = json.loads(proc.stdout.readline())["port"]
@@ -78,6 +78,13 @@ def fake_ollama():
     yield base
     proc.kill()
     proc.wait(timeout=5)
+
+
+@pytest.fixture
+def fake_ollama(_fake_ollama_proc):
+    """Адрес заглушки с чистым состоянием для каждого теста (ничего не загружено, настройки по умолчанию)."""
+    post_json(f"{_fake_ollama_proc}/__control", {"reset": True})
+    return _fake_ollama_proc
 
 
 def post_json(url: str, obj: dict, timeout: float = 10) -> dict:

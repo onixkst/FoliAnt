@@ -5,9 +5,11 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
+from ..ollama import params as P
 from .db import Database, dumps, loads
 from .events import EventBus
 
@@ -22,7 +24,7 @@ class SettingError(ValueError):
 @dataclass(frozen=True)
 class SettingDef:
     key: str
-    type: str                       # enum | bool | int | float | str
+    type: str                       # enum | bool | int | float | str | json
     default: Any
     group: str                      # ui | window | tasks | notify | paths | files
     options: tuple[str, ...] | None = None
@@ -30,11 +32,20 @@ class SettingDef:
     max: float | None = None
     help: str | None = None         # ключ в help.*.json
     advanced: bool = False
+    hidden: bool = False            # внутренняя настройка: у неё свой экран, в общем списке «Настроек» её нет
+    validator: Callable[[Any], Any] | None = field(default=None, compare=False, repr=False)   # для type == json
 
     def to_dict(self) -> dict:
         return {"key": self.key, "type": self.type, "default": self.default, "group": self.group,
                 "options": list(self.options) if self.options else None,
-                "min": self.min, "max": self.max, "help": self.help, "advanced": self.advanced}
+                "min": self.min, "max": self.max, "help": self.help, "advanced": self.advanced,
+                "hidden": self.hidden}
+
+
+def _kind_overrides(v: Any) -> dict[str, str]:
+    if not isinstance(v, dict) or any(k_ not in ("llm", "embedding") for k_ in v.values()):
+        raise ValueError("ожидался объект {имя_модели: llm|embedding}")
+    return {str(k): val for k, val in v.items()}
 
 
 DEFINITIONS: tuple[SettingDef, ...] = (
@@ -51,6 +62,21 @@ DEFINITIONS: tuple[SettingDef, ...] = (
     SettingDef("notify.sound", "bool", False, "notify"),
     SettingDef("recents.enabled", "bool", True, "files"),
     SettingDef("ollama.url", "str", "http://127.0.0.1:11434", "paths"),
+    SettingDef("ollama.exe", "str", "", "paths"),
+    SettingDef("ollama.timeout_s", "int", 1800, "paths", min=10, max=86400),
+    SettingDef("ollama.stop_on_exit", "bool", True, "paths"),
+    SettingDef("ollama.server_env", "json", {}, "models", validator=P.validate_server_env, hidden=True),
+    SettingDef("models.llm", "str", "", "models", hidden=True),
+    SettingDef("models.llm_final", "str", "", "models", hidden=True),
+    SettingDef("models.embed", "str", "", "models", hidden=True),
+    SettingDef("models.kind_overrides", "json", {}, "models", validator=lambda v: _kind_overrides(v), hidden=True),
+    SettingDef("model.params", "json", dict(P.DEFAULTS), "models", validator=P.validate_params, hidden=True),
+    SettingDef("ui.show_advanced", "bool", False, "ui", hidden=True),
+    SettingDef("gpu.manual_vram_gb", "float", 0.0, "models", min=0, max=512, hidden=True),
+    SettingDef("gpu.index", "int", 0, "models", min=0, max=16, hidden=True),
+    SettingDef("vram.overhead_gb", "float", 0.75, "models", min=0, max=8, hidden=True),
+    SettingDef("vram.kv_cache_type", "enum", "f16", "models", options=("f16", "q8_0", "q4_0"), hidden=True),
+    SettingDef("vram.parallel", "int", 1, "models", min=1, max=64, hidden=True),
     SettingDef("docling.python", "str", "", "paths"),
 )
 BY_KEY = {d.key: d for d in DEFINITIONS}
@@ -82,6 +108,11 @@ def coerce(defn: SettingDef, value: Any) -> Any:
         if isinstance(value, str):
             return value.strip()
         raise SettingError("bad_type", key, "ожидалась строка")
+    if defn.type == "json":
+        try:
+            return defn.validator(value) if defn.validator else value
+        except ValueError as exc:       # ParamError и подобные
+            raise SettingError(getattr(exc, "code", "bad_value"), key, str(exc)) from exc
     raise SettingError("bad_type", key, "неизвестный тип")
 
 

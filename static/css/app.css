@@ -167,3 +167,26 @@ a { color: var(--accent); } code, pre, .mono { font-family: var(--mono); }
 .exit-choice:hover { border-color: var(--accent); background: var(--accent-soft); } .exit-choice span { display: grid; gap: 2px; } .exit-choice .muted { font-size: .92em; }
 .exit-screen { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; z-index: 100; }
 .exit-card { max-width: 520px; text-align: center; display: grid; gap: 8px; justify-items: center; }
+
+/* --- раздел «Модели» --- */
+.form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .form-grid.two label { color: var(--text); }
+.conn-row, .gpu-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; } .mono { font-family: var(--mono); }
+.inline { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); } .narrow { width: 90px; }
+.model-select { width: 100%; } .cap { display: inline-block; padding: 0 7px; margin: 0 3px 2px 0; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: .82em; }
+.row-active { background: var(--accent-soft); } .err-text { color: var(--err); } .env-list { margin: 6px 0 0; padding-left: 20px; }
+.params-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 22px; margin-top: 10px; }
+.params-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; } .preset-row { display: flex; align-items: center; gap: 8px; }
+.params-grid { display: grid; gap: 10px; } .param-row { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border); }
+.param-row label { color: var(--text); } .pname { color: var(--muted); font-size: .82em; margin-left: 6px; }
+.param-control { display: flex; gap: 6px; align-items: flex-start; } .param-control .input { flex: 1; } textarea.input { resize: vertical; font-family: var(--mono); }
+.vram-panel { border-left: 1px solid var(--border); padding-left: 22px; } .vram-opts { margin-bottom: 10px; } .vram-opts label { display: grid; gap: 4px; color: var(--muted); font-size: .92em; }
+.vram-head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.vram-bar { position: relative; height: 14px; display: flex; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: visible; margin: 6px 0 10px; }
+.vram-bar span { display: block; height: 100%; width: var(--w, 0); } .vram-bar span:first-child { border-radius: 999px 0 0 999px; }
+.seg-weights, .sw-weights { background: var(--accent); } .seg-kv, .sw-kv { background: var(--ok); } .seg-over, .sw-over { background: var(--warn); }
+.vram-bar .vram-limit { position: absolute; top: -4px; bottom: -4px; left: var(--x, 100%); width: 2px; background: var(--text); }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; } .vram-kv { margin: 6px 0; }
+.warn-fix { margin-top: 6px; } .gpu-advice { background: var(--accent-soft); border-radius: 6px; padding: 6px 10px; }
+@media (max-width: 1250px) { .params-layout { grid-template-columns: 1fr; } .vram-panel { border-left: 0; padding-left: 0; } }
+
+.lbl { display: flex; align-items: center; gap: 4px; min-height: 30px; }

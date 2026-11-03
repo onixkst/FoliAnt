@@ -31,7 +31,7 @@ export const Placeholder = ({ stage }) => html`
     <p>${t('page.placeholder', { stage })}</p></div>`;
 
 export function TrafficLight({ level, label }) {
-  return html`<span class=${`traffic tl-${level}`}><span class="dot" aria-hidden="true"></span>${label}</span>`;
+  return html`<span class=${`traffic tl-${level}`} role="status"><span class="dot" aria-hidden="true"></span>${label}</span>`;
 }
 
 export function CopyButton({ text, label }) {

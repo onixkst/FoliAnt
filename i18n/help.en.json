@@ -2,25 +2,224 @@
   "eta_window": {
     "title": "ETA averaging window",
     "what": "How many of the latest steps (windows, pages, chunks) are used to compute speed and remaining time.",
-    "more": "The estimate is steadier but reacts more slowly to speed changes (e.g. after a heavier document starts).",
+    "more": "The estimate is steadier but reacts more slowly to speed changes (e.g. when a heavier document begins).",
     "less": "The estimate adapts faster but jitters more because of single long or short steps.",
     "recommend": "Does not depend on the GPU. 10 suits both 8 GB and 12 GB.",
     "when": "Increase if the estimate is too jumpy on your documents; decrease if it lags."
   },
   "num_ctx": {
-    "title": "num_ctx (context, tokens)",
+    "title": "num_ctx — context, tokens",
     "what": "How many tokens the model holds in mind: prompt and answer together.",
     "more": "Larger windows fit, but memory grows (KV cache roughly linearly) and processing slows down.",
     "less": "Saves memory and is faster, but text that does not fit the context is silently truncated.",
-    "recommend": "8192 for ~8B models on 8 GB; on 12 GB you can use 12288–16384 while the VRAM estimate stays green.",
-    "when": "Change together with the scan window size."
+    "recommend": "Choose it so that the video memory traffic light stays green or yellow.",
+    "when": "Change together with the scan window size: window + prompts + answer must fit the context.",
+    "recommend_8gb": "8192 for ~8B models in Q4 on an 8 GB card (the light is usually yellow); for larger contexts use q8_0 KV cache quantization.",
+    "recommend_12gb": "12288–16384 for ~8B models while the estimate stays green; for 12–14B models start with 8192.",
+    "todo_verify": "Max context comes from model_info (<arch>.context_length); behaviour for num_ctx above the maximum depends on the Ollama version."
   },
   "temperature": {
     "title": "temperature",
     "what": "Randomness of the model's answers.",
     "more": "More varied answers, but a higher risk of invention and inexact quotes.",
     "less": "More stable and repeatable answers.",
-    "recommend": "For search and quotes use 0–0.2. Does not depend on the GPU.",
+    "recommend": "For search and verbatim quotes use 0–0.2. Does not depend on the GPU.",
     "when": "Almost never: keep it low for search."
+  },
+  "top_p": {
+    "title": "top_p",
+    "what": "Limits word choice to the most probable words whose total probability does not exceed top_p.",
+    "more": "Wider choice, more varied answers.",
+    "less": "Narrower choice, more cautious answers.",
+    "recommend": "Keep the model default (empty) for search.",
+    "when": "Only deliberately, when experimenting with quality."
+  },
+  "top_k": {
+    "title": "top_k",
+    "what": "Pick the next word only among the top_k most probable options.",
+    "more": "More options, more varied answers.",
+    "less": "Fewer options, more cautious answers.",
+    "recommend": "Keep the default (empty); many models use 40.",
+    "when": "Almost never for search.",
+    "todo_verify": "The default depends on the model/Ollama version."
+  },
+  "min_p": {
+    "title": "min_p",
+    "what": "Drops words whose probability is below min_p of the best option's probability.",
+    "more": "More cut-off, stricter answer.",
+    "less": "Less cut-off, freer answer.",
+    "recommend": "Keep the default (empty).",
+    "when": "Only when experimenting; not every Ollama version supports it.",
+    "todo_verify": "Check min_p support in the Ollama version in use."
+  },
+  "repeat_penalty": {
+    "title": "repeat_penalty",
+    "what": "A penalty for repeating words that already appeared in the text.",
+    "more": "The model avoids repetition more — including verbatim fragments from the document, so quotes get distorted.",
+    "less": "Repetition is allowed, quotes are more exact.",
+    "recommend": "For exact quotes keep it near 1.0 (if unset the model's value applies — often 1.1).",
+    "when": "If answers loop, increase slightly.",
+    "todo_verify": "The default depends on the model (Modelfile)."
+  },
+  "seed": {
+    "title": "seed — random seed",
+    "what": "Fixes the random sequence of generation.",
+    "more": "—",
+    "less": "—",
+    "recommend": "With a fixed seed and low temperature results are repeatable — useful when comparing models.",
+    "when": "Set it when comparing two models and when debugging; leave empty otherwise."
+  },
+  "num_predict": {
+    "title": "num_predict — max answer tokens",
+    "what": "Upper bound on the answer length (-1 means unlimited).",
+    "more": "Longer answers are possible but waste context and time.",
+    "less": "The answer may be cut off mid-sentence.",
+    "recommend": "600–1500 for window scan, more for the final answer (2000–4000). The context must hold window + prompts + this limit.",
+    "when": "Increase if window answers get cut off; decrease for speed."
+  },
+  "num_gpu": {
+    "title": "num_gpu — GPU layers",
+    "what": "How many model layers Ollama places in video memory. By default it decides itself.",
+    "more": "More layers in video memory — faster (up to the memory limit).",
+    "less": "Fewer layers on the GPU: frees VRAM but is noticeably slower (the CPU computes the rest).",
+    "recommend": "Keep the default; change it only if the model does not fit.",
+    "when": "If a model is partly on the CPU and you need to free VRAM for Docling or another program.",
+    "recommend_8gb": "On an 8 GB card you can hand some layers of 12–14B models to the CPU manually, but speed drops several times.",
+    "recommend_12gb": "On 12 GB most models up to 14B in Q4 fit completely.",
+    "todo_verify": "The exact meaning of 999 (“all layers”) may depend on the version."
+  },
+  "num_thread": {
+    "title": "num_thread — CPU threads",
+    "what": "How many CPU threads the layers computed on the CPU use.",
+    "more": "Faster CPU part — up to the number of physical cores.",
+    "less": "Slower CPU part.",
+    "recommend": "Usually the number of physical cores: your PCs (i7-11700 and Ryzen 7 3700X) have 8.",
+    "when": "Matters only if part of the model runs on the CPU."
+  },
+  "num_batch": {
+    "title": "num_batch — batch size",
+    "what": "How many prompt tokens are processed per pass.",
+    "more": "Long windows are read faster but more memory is used.",
+    "less": "Less memory, slower prompt reading.",
+    "recommend": "Keep the default (usually 512).",
+    "when": "If VRAM runs out on long windows decrease it; if memory is free and windows are long try 1024.",
+    "todo_verify": "The default depends on the Ollama version."
+  },
+  "keep_alive": {
+    "title": "keep_alive — how long to keep the model loaded",
+    "what": "How long after a request the model is unloaded from memory (e.g. 5m, 30s).",
+    "more": "The model stays in memory longer — the next request has no loading wait, but memory is occupied.",
+    "less": "Memory is freed sooner but the model reloads before the next request.",
+    "recommend": "5m for normal work; 0 unloads right after the request; -1 never unloads.",
+    "when": "For model comparison on 8 GB set 0 between runs; unload the model before Docling conversion on the GPU.",
+    "recommend_8gb": "On an 8 GB card two models do not fit together: unload the model between runs.",
+    "recommend_12gb": "On 12 GB you can keep one medium model loaded all the time."
+  },
+  "think": {
+    "title": "think — reasoning mode",
+    "what": "For models with reasoning support the model first “thinks” and then answers.",
+    "more": "Answers are sometimes better but noticeably slower and use more tokens.",
+    "less": "Faster; usually enough for window search.",
+    "recommend": "Keep it off for scan (as in the original script).",
+    "when": "Turn it on for hard questions at the final step. The parameter is sent only to models that report the thinking capability."
+  },
+  "stop": {
+    "title": "stop — stop sequences",
+    "what": "Strings that make the model stop generating when they appear.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Not needed for search.",
+    "when": "Only if the model keeps adding extra text after the needed format."
+  },
+  "preset": {
+    "title": "Presets",
+    "what": "Ready-made parameter sets for search: Fast, Balanced (same as the original script), Accurate.",
+    "more": "“Accurate” — smaller windows and zero temperature: more windows and time, higher recall.",
+    "less": "“Fast” — shorter answers and overlap, hybrid mode recommended: faster but a higher risk of misses.",
+    "recommend": "Start with Balanced.",
+    "when": "Changing any preset parameter by hand switches the choice to Custom."
+  },
+  "advanced": {
+    "title": "Advanced settings",
+    "what": "Shows rare parameters: top_p, top_k, min_p, repeat_penalty, num_gpu, num_thread, num_batch, stop sequences.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Keep them off if unsure.",
+    "when": "When you need to fine-tune the model for your hardware."
+  },
+  "vram_estimate": {
+    "title": "Video memory estimate",
+    "what": "An approximate calculation: model weights (file size) + KV cache (2 × layers × KV heads × head size × context × bytes × parallelism) + 0.75 GB service overhead.",
+    "more": "Larger context and parallelism — bigger KV cache.",
+    "less": "Smaller context, stronger KV or model quantization — less memory.",
+    "recommend": "Traffic light: green — more than 1 GB of headroom; yellow — fits barely; red — does not fit, some layers go to the CPU. The estimate is approximate and compared with the fact from /api/ps.",
+    "when": "Look at it before a long scan and when choosing num_ctx.",
+    "recommend_8gb": "On an 8 GB card an 8B Q4 model at context 8192 is usually “yellow”: if speed dropped, reduce the context.",
+    "recommend_12gb": "On 12 GB the headroom is usually “green” for models up to 14B in Q4 at context up to 16384.",
+    "todo_verify": "Sliding-window or SSM models use the KV cache differently — the estimate is pessimistic."
+  },
+  "manual_vram": {
+    "title": "Video memory entered manually",
+    "what": "If nvidia-smi is missing (non-NVIDIA card, no driver) you can enter the VRAM size manually for the estimate.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Enter your card's video memory in gigabytes.",
+    "when": "Only when the card was not detected automatically.",
+    "recommend_8gb": "8",
+    "recommend_12gb": "12"
+  },
+  "kv_cache_type": {
+    "title": "KV cache type (OLLAMA_KV_CACHE_TYPE)",
+    "what": "Storage precision of the attention cache on the Ollama server: f16, q8_0 or q4_0. A server setting; for the estimate enter what you use.",
+    "more": "f16 — best quality, most memory.",
+    "less": "q8_0 nearly halves and q4_0 cuts about 3.5× the context memory — with a small quality loss.",
+    "recommend": "q8_0 is a good compromise. It usually requires Flash Attention.",
+    "when": "When the context does not fit in video memory.",
+    "recommend_8gb": "On 8 GB q8_0 lets you raise the context with the same memory.",
+    "recommend_12gb": "On 12 GB it is needed only if you want context 16384+ with 12–14B models.",
+    "todo_verify": "The Flash Attention requirement and available types depend on the Ollama version."
+  },
+  "flash_attention": {
+    "title": "Flash Attention (OLLAMA_FLASH_ATTENTION)",
+    "what": "A memory-efficient attention algorithm in Ollama. A server setting.",
+    "more": "On: less memory and faster on long contexts; required for KV cache quantization.",
+    "less": "Off: the standard path, more memory.",
+    "recommend": "Turn it on (1) if you plan q8_0/q4_0 KV cache.",
+    "when": "Together with OLLAMA_KV_CACHE_TYPE.",
+    "todo_verify": "Newer Ollama versions may enable it automatically."
+  },
+  "num_parallel": {
+    "title": "Parallel requests (OLLAMA_NUM_PARALLEL)",
+    "what": "How many requests the Ollama server processes at once. A server setting.",
+    "more": "The scan can be faster but the KV cache grows proportionally to the number of requests.",
+    "less": "1 — saves memory, requests run strictly one by one.",
+    "recommend": "For scan on 8 GB keep 1.",
+    "when": "Increase only if Ollama is started with this variable and there is clearly enough memory.",
+    "recommend_8gb": "On 8 GB parallelism almost never fits.",
+    "recommend_12gb": "On 12 GB you can try 2 for small models."
+  },
+  "max_loaded_models": {
+    "title": "Models loaded at once (OLLAMA_MAX_LOADED_MODELS)",
+    "what": "How many models the Ollama server may keep in memory at the same time. A server setting.",
+    "more": "Fewer loading waits when switching models (e.g. LLM and embedding model) but more memory in use.",
+    "less": "Models are unloaded on switching — memory is freer.",
+    "recommend": "On 8 GB use 1; on 12 GB use 2 if the embedding model is small.",
+    "when": "For RAG and Hybrid modes where the embedding model and the LLM alternate."
+  },
+  "models_dir": {
+    "title": "Models folder (OLLAMA_MODELS)",
+    "what": "Where Ollama stores downloaded models. A server setting.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Set it if your models are not in the default folder.",
+    "when": "If models are stored on another drive."
+  },
+  "kind": {
+    "title": "LLM and embedding models",
+    "what": "An LLM answers questions; an embedding model turns text into vectors for RAG and hybrid. The kind is taken from the model's capabilities, or from its name and architecture if they are absent.",
+    "more": "—",
+    "less": "—",
+    "recommend": "For multilingual documents choose a multilingual embedding model (e.g. bge-m3).",
+    "when": "If the kind is detected wrongly, fix it with the button in the table."
   }
 }

@@ -25,8 +25,11 @@ def test_ui_keys_match_between_languages():
 def test_help_keys_and_sections_match():
     ru, en = load("help.ru.json"), load("help.en.json")
     assert set(ru) == set(en)
+    required = {"title", "what", "more", "less", "recommend", "when"}
+    optional = {"recommend_8gb", "recommend_12gb", "todo_verify"}
     for k in ru:
-        assert set(ru[k]) == set(en[k]) == {"title", "what", "more", "less", "recommend", "when"}, k
+        assert set(ru[k]) == set(en[k]), k                         # одинаковый набор полей в обоих языках
+        assert required <= set(ru[k]) <= required | optional, k
         assert all(isinstance(v, str) and v.strip() for v in (*ru[k].values(), *en[k].values())), k
 
 
@@ -92,6 +95,9 @@ def test_dynamic_key_families_exist():
     ru, en = load("ru.json"), load("en.json")
     from app.core.settings import DEFINITIONS
     from app.core.tasks import FINAL_STATES, ACTIVE_STATES
+    from app.core.warnings import CATALOG
+    from app.ollama.params import PARAM_DEFS
+    from app.ollama import params as P
     families = {
         "state.{}": sorted(FINAL_STATES | ACTIVE_STATES) + ["pausing"],
         "toast.task.{}": sorted(FINAL_STATES),
@@ -109,10 +115,19 @@ def test_dynamic_key_families_exist():
                      "fs_error", "error"],
         "size.{}": ["b", "kb", "mb", "gb", "tb"],
         "counter.{}": ["found"],
+        "models.state.{}": ["connected", "down", "not_found", "unknown"],
+        "models.gpu.state.{}": ["ok", "not_found", "failed"],
+        "models.group.{}": ["llm", "embedding"],
+        "models.kind.mark_{}": ["llm", "embedding"],
+        "preset.{}": ["fast", "balanced", "accurate", "custom"],
+        "preset.{}.desc": ["fast", "balanced", "accurate"],
+        "vram.level.{}": ["green", "yellow", "red", "unknown"],
+        "fix.{}": ["set_param", "start_ollama", "unload_models", "open_page.models"],
+        "param.{}": [d.key for d in PARAM_DEFS],
     }
     missing = [pattern.format(v) for pattern, values in families.items() for v in values
                if pattern.format(v) not in ru or pattern.format(v) not in en]
-    for d in DEFINITIONS:
+    for d in (x for x in DEFINITIONS if not x.hidden):
         for dct in (ru, en):
             if f"setting.{d.key}" not in dct:
                 missing.append(f"setting.{d.key}")
@@ -121,6 +136,21 @@ def test_dynamic_key_families_exist():
                 missing.append(f"setting.{d.key}.opt.{opt}")
         if d.help:
             assert d.help in load("help.ru.json"), d.help
+    for code in CATALOG:
+        for part in ("title", "body", "action"):
+            for dct in (ru, en):
+                if f"warn.{code}.{part}" not in dct:
+                    missing.append(f"warn.{code}.{part}")
+    helps = load("help.ru.json")
+    for d in PARAM_DEFS:                                              # у каждого параметра есть справка («?»)
+        if d.key not in helps:
+            missing.append(f"help:{d.key}")
+    for var, hk in (("OLLAMA_FLASH_ATTENTION", "flash_attention"), ("OLLAMA_KV_CACHE_TYPE", "kv_cache_type"),
+                    ("OLLAMA_NUM_PARALLEL", "num_parallel"), ("OLLAMA_MAX_LOADED_MODELS", "max_loaded_models"),
+                    ("OLLAMA_MODELS", "models_dir")):
+        assert var in P.SERVER_ENV and hk in helps, var
+    for hk in ("preset", "advanced", "vram_estimate", "manual_vram", "kind"):
+        assert hk in helps, hk
     for unit in ("windows", "pages", "files", "chunks", "items"):
         assert f"unit.{unit}.other" in ru and f"unit.{unit}.other" in en
     assert not missing, missing

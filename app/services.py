@@ -9,6 +9,7 @@ from .core.db import Database
 from .core.events import EventBus
 from .core.settings import SettingsStore
 from .core.tasks import TaskManager
+from .ollama.service import OllamaService
 
 
 @dataclass
@@ -18,5 +19,6 @@ class Services:
     bus: EventBus
     settings: SettingsStore
     tasks: TaskManager
+    ollama: OllamaService
     demo: Any = None                         # DemoRuntime | None
     ui_activity: dict = field(default_factory=dict)

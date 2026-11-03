@@ -202,6 +202,10 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         body = self._body()
         if path == "/__control":
+            if body.get("reset"):          # вернуть начальное состояние: настройки по умолчанию, ничего не загружено
+                CONFIG.update(tokens_per_s=0.0, latency_s=0.0, error_rate=0.0, truncate=False, always_none=False)
+                with STATE_LOCK:
+                    LOADED.clear()
             CONFIG.update({k: v for k, v in body.items() if k in CONFIG})
             if "seed" in body:
                 RNG.seed(body["seed"])

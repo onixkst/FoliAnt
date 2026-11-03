@@ -11,7 +11,6 @@ from fastapi.responses import StreamingResponse
 from .. import APP_NAME, __version__, platform_win
 from ..config import SSE_PING_S
 from ..core.events import CLOSE, format_sse
-from ..ollama.status import probe
 from .deps import svc
 
 router = APIRouter()
@@ -39,11 +38,6 @@ async def system_info(request: Request):
         "webview2": platform_win.webview2_version(), "server_time": time.time(),
         "data_dir": str(s.cfg.data_dir), "fts5": s.db.has_fts5(), "schema_version": s.db.schema_version,
     }
-
-
-@router.get("/ollama/status")
-async def ollama_status(request: Request):
-    return await probe(svc(request).settings.get("ollama.url"))
 
 
 @router.post("/ui/bye")

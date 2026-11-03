@@ -50,7 +50,7 @@ export function SettingsPage() {
   useStore((s) => s.rev);
   return html`<${PageHeader} title=${t('nav.settings')} />
     ${GROUPS.map((g) => {
-      const defs = schema.filter((d) => d.group === g);
+      const defs = schema.filter((d) => d.group === g && !d.hidden);
       if (!defs.length) return null;
       return html`<section class="card" key=${g}><h2>${t(`settings.group.${g}`)}</h2>
         ${defs.map((d) => html`<div class="setting-row" key=${d.key}>
