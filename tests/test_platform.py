@@ -1,0 +1,170 @@
+"""Платформенный код: Windows-ветки проверяются подменой sys.platform."""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import PureWindowsPath
+
+import pytest
+
+from app import fs, platform_win as pw
+
+
+@pytest.fixture
+def as_windows(monkeypatch):
+    monkeypatch.setattr(pw.sys, "platform", "win32")
+
+
+def test_hidden_popen_kwargs_windows(as_windows, monkeypatch):
+    class SI:
+        dwFlags = 0
+        wShowWindow = 1
+
+    monkeypatch.setattr(subprocess, "STARTUPINFO", SI, raising=False)
+    monkeypatch.setattr(subprocess, "STARTF_USESHOWWINDOW", 1, raising=False)
+    kw = pw.hidden_popen_kwargs()
+    assert kw["creationflags"] & pw.CREATE_NO_WINDOW and kw["creationflags"] & pw.CREATE_NEW_PROCESS_GROUP
+    assert kw["startupinfo"].wShowWindow == 0 and kw["startupinfo"].dwFlags & 1
+
+
+def test_hidden_popen_kwargs_posix(monkeypatch):
+    monkeypatch.setattr(pw.sys, "platform", "linux")
+    assert pw.hidden_popen_kwargs() == {"start_new_session": True}
+
+
+def test_utf8_env():
+    env = pw.utf8_env({"A": "1"}, {"HF_HUB_OFFLINE": "1"})
+    assert env == {"A": "1", "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8", "HF_HUB_OFFLINE": "1"}
+
+
+def test_kill_tree_uses_taskkill_on_windows(as_windows):
+    calls = []
+
+    class R:
+        returncode = 0
+
+    def runner(cmd, **kw):
+        calls.append((cmd, kw))
+        return R()
+
+    assert pw.kill_process_tree(4321, runner=runner) is True
+    cmd, kw = calls[0]
+    assert cmd == ["taskkill", "/PID", "4321", "/T", "/F"] and kw["creationflags"] == pw.CREATE_NO_WINDOW
+
+
+def test_kill_tree_falls_back_to_psutil_when_taskkill_fails(as_windows):
+    killed = []
+
+    class P:
+        def __init__(self, pid): self.pid = pid
+        def children(self, recursive): return [type("C", (), {"kill": lambda s: killed.append("child")})()]
+        def kill(self): killed.append("parent")
+
+    class PS:
+        Process = P
+
+    class R:
+        returncode = 128
+
+    assert pw.kill_process_tree(1, runner=lambda *a, **k: R(), psutil_module=PS) is True
+    assert killed == ["child", "parent"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX-проверка")
+def test_kill_tree_really_kills_children_posix():
+    proc = subprocess.Popen([sys.executable, "-c",
+                             "import subprocess,sys,time;subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);time.sleep(60)"],
+                            **pw.hidden_popen_kwargs())
+    import psutil
+    import time
+    time.sleep(0.6)
+    children = psutil.Process(proc.pid).children(recursive=True)
+    assert children
+    assert pw.kill_process_tree(proc.pid)
+    proc.wait(timeout=5)
+    time.sleep(0.3)
+    assert not any(c.is_running() and c.status() != psutil.STATUS_ZOMBIE for c in children)
+
+
+def test_list_drives_from_bitmask(as_windows):
+    assert pw.list_drives(bitmask=0b1101) == ["A:\\", "C:\\", "D:\\"]
+    assert pw.list_drives(bitmask=(1 << 2) | (1 << 25)) == ["C:\\", "Z:\\"]
+
+
+def test_list_drives_posix(monkeypatch):
+    monkeypatch.setattr(pw.sys, "platform", "linux")
+    assert pw.list_drives() == ["/"]
+
+
+def test_is_hidden():
+    import stat
+    st = os.stat_result((0,) * 10)
+    assert pw.is_hidden(".git", st, windows=False) and not pw.is_hidden("a.md", st, windows=False)
+
+    class S:
+        st_file_attributes = stat.FILE_ATTRIBUTE_HIDDEN
+
+    class N:
+        st_file_attributes = 0
+
+    assert pw.is_hidden("desktop.ini", S(), windows=True)
+    assert not pw.is_hidden(".gitignore", N(), windows=True)     # на Windows точка ничего не значит
+
+
+def test_find_browsers_windows_prefers_edge(as_windows):
+    existing = {r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Chrome\chrome.exe"}
+    found = pw.find_browsers(env={"ProgramFiles": r"C:\Program Files", "ProgramFiles(x86)": r"C:\Program Files (x86)"},
+                             exists=lambda p: p in existing,
+                             registry_lookup=lambda exe: r"C:\Chrome\chrome.exe" if exe == "chrome.exe" else None)
+    assert [b["name"] for b in found] == ["edge", "chrome"]
+    assert found[0]["path"].endswith("msedge.exe")
+
+
+def test_find_browsers_none(as_windows):
+    assert pw.find_browsers(env={}, exists=lambda p: False, registry_lookup=lambda e: None) == []
+
+
+def test_find_browsers_posix(monkeypatch):
+    monkeypatch.setattr(pw.sys, "platform", "linux")
+    table = {"google-chrome": "/usr/bin/google-chrome"}
+    found = pw.find_browsers(which=table.get)
+    assert found == [{"name": "chrome", "path": "/usr/bin/google-chrome"}]
+
+
+def test_webview2_version_not_windows(monkeypatch):
+    monkeypatch.setattr(pw.sys, "platform", "linux")
+    assert pw.webview2_version() is None
+
+
+# --- логика путей Windows (чистые функции, на PureWindowsPath) ---------------
+def test_breadcrumbs_windows_cyrillic():
+    crumbs = fs.breadcrumbs(r"D:\Документы\проект Альфа", windows=True)
+    assert [c["name"] for c in crumbs] == ["D:", "Документы", "проект Альфа"]
+    assert [c["path"] for c in crumbs] == ["D:\\", r"D:\Документы", r"D:\Документы\проект Альфа"]
+
+
+def test_breadcrumbs_posix():
+    crumbs = fs.breadcrumbs("/home/u/docs", windows=False)
+    assert [c["name"] for c in crumbs] == ["/", "home", "u", "docs"]
+    assert crumbs[-1]["path"] == "/home/u/docs"
+
+
+def test_parent_of_windows_root_is_none():
+    assert fs.parent_of("D:\\", windows=True) is None
+    assert fs.parent_of(r"D:\a\b", windows=True) == r"D:\a"
+    assert fs.parent_of("/", windows=False) is None
+
+
+def test_normalize_drive_letter_and_quotes():
+    assert fs.normalize("D:", windows=True) == "D:\\"
+    assert fs.normalize('  "D:\\папка"  ', windows=True) == "D:\\папка"
+    assert fs.normalize("~").startswith(str(os.path.expanduser("~")))
+    with pytest.raises(fs.FsError):
+        fs.normalize("   ")
+
+
+def test_pure_windows_path_semantics_used_by_naming():
+    # опора для M2: D:\docs\a\b.pdf → a__b.md считается по относительным частям
+    rel = PureWindowsPath(r"D:\docs\a\b.pdf").relative_to(PureWindowsPath(r"D:\docs")).with_suffix("")
+    assert "__".join(rel.parts) == "a__b"

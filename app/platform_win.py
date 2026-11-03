@@ -1,0 +1,221 @@
+"""Платформенно-зависимый код (Windows) в одном месте.
+
+Все функции проверяют платформу через `is_windows()`, поэтому в тестах её
+можно подменить (monkeypatch) и проверить Windows-ветки на Linux. Реальное
+поведение на Windows проверяется на ПК по VERIFY_ON_PC.md.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path, PureWindowsPath
+
+CREATE_NO_WINDOW = 0x08000000
+CREATE_NEW_PROCESS_GROUP = 0x00000200
+WEBVIEW2_CLIENT_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+
+
+def is_windows() -> bool:
+    return sys.platform == "win32"
+
+
+# --- Дочерние процессы -------------------------------------------------------
+
+def hidden_popen_kwargs() -> dict:
+    """Аргументы Popen/asyncio.create_subprocess_exec: без окна консоли.
+
+    На Windows: CREATE_NO_WINDOW + скрытый STARTUPINFO + новая группа процессов.
+    На остальных ОС: новая сессия (чтобы можно было убить всю группу).
+    """
+    if not is_windows():
+        return {"start_new_session": True}
+    kwargs: dict = {"creationflags": CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP}
+    startupinfo_cls = getattr(subprocess, "STARTUPINFO", None)
+    if startupinfo_cls is not None:
+        si = startupinfo_cls()
+        si.dwFlags |= getattr(subprocess, "STARTF_USESHOWWINDOW", 1)
+        si.wShowWindow = 0  # SW_HIDE
+        kwargs["startupinfo"] = si
+    return kwargs
+
+
+def utf8_env(base: dict[str, str] | None = None, extra: dict[str, str] | None = None) -> dict[str, str]:
+    """Окружение для дочерних процессов: UTF-8 везде (п. «Windows: UTF-8 везде»)."""
+    env = dict(os.environ if base is None else base)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    if extra:
+        env.update(extra)
+    return env
+
+
+def kill_process_tree(
+    pid: int,
+    *,
+    runner: Callable[..., object] = subprocess.run,
+    psutil_module: object | None = None,
+) -> bool:
+    """Завершить процесс вместе с потомками. Возвращает True, если попытка сделана.
+
+    Windows: `taskkill /PID <pid> /T /F`, затем запасной путь через psutil.
+    Прочие ОС: psutil (рекурсивно), затем killpg.
+    """
+    if is_windows():
+        try:
+            res = runner(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                capture_output=True,
+                creationflags=CREATE_NO_WINDOW,
+                check=False,
+            )
+            if getattr(res, "returncode", 1) == 0:
+                return True
+        except (OSError, ValueError):
+            pass
+    return _kill_with_psutil(pid, psutil_module)
+
+
+def _kill_with_psutil(pid: int, psutil_module: object | None) -> bool:
+    ps = psutil_module
+    if ps is None:
+        try:
+            import psutil as ps  # type: ignore[no-redef]
+        except ImportError:
+            ps = None
+    if ps is not None:
+        try:
+            proc = ps.Process(pid)  # type: ignore[attr-defined]
+            victims = proc.children(recursive=True) + [proc]
+            for p in victims:
+                try:
+                    p.kill()
+                except Exception:  # процесс мог уже завершиться
+                    pass
+            return True
+        except Exception:
+            return False
+    if not is_windows():
+        import signal
+        try:
+            os.killpg(os.getpgid(pid), signal.SIGKILL)
+            return True
+        except OSError:
+            return False
+    return False
+
+
+# --- Файловая система --------------------------------------------------------
+
+def list_drives(*, bitmask: int | None = None) -> list[str]:
+    """Корни дисков. Windows: GetLogicalDrives; иначе просто `/`."""
+    if not is_windows() and bitmask is None:
+        return ["/"]
+    if bitmask is None:
+        import ctypes
+        bitmask = ctypes.windll.kernel32.GetLogicalDrives()  # type: ignore[attr-defined]
+    return [f"{chr(ord('A') + i)}:\\" for i in range(26) if bitmask & (1 << i)]
+
+
+def is_hidden(name: str, st: os.stat_result | None, *, windows: bool | None = None) -> bool:
+    """Скрытый/системный объект (по атрибутам на Windows, по точке в имени иначе)."""
+    win = is_windows() if windows is None else windows
+    if win:
+        attrs = getattr(st, "st_file_attributes", 0) if st is not None else 0
+        return bool(attrs & (stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM))
+    return name.startswith(".")
+
+
+def common_places() -> list[tuple[str, Path]]:
+    """Быстрые места: домашняя папка и стандартные подпапки, если существуют."""
+    home = Path.home()
+    out: list[tuple[str, Path]] = [("home", home)]
+    for key, sub in (("desktop", "Desktop"), ("documents", "Documents"), ("downloads", "Downloads")):
+        p = home / sub
+        if p.is_dir():
+            out.append((key, p))
+    return out
+
+
+# --- Браузеры и WebView2 -----------------------------------------------------
+
+def find_browsers(
+    *,
+    env: dict[str, str] | None = None,
+    exists: Callable[[str], bool] = os.path.exists,
+    which: Callable[[str], str | None] = shutil.which,
+    registry_lookup: Callable[[str], str | None] | None = None,
+) -> list[dict[str, str]]:
+    """Найти Edge/Chrome для режима `--app=URL`. Порядок: Edge, Chrome."""
+    found: list[dict[str, str]] = []
+    if is_windows():
+        e = os.environ if env is None else env
+        reg = registry_lookup or _registry_app_path
+        for name, exe in (("edge", "msedge.exe"), ("chrome", "chrome.exe")):
+            path = reg(exe)
+            if not path:
+                bases = [e.get("ProgramFiles", r"C:\Program Files"),
+                         e.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+                         e.get("LocalAppData", "")]
+                rel = (r"Microsoft\Edge\Application\msedge.exe" if name == "edge"
+                       else r"Google\Chrome\Application\chrome.exe")
+                for b in bases:
+                    cand = str(PureWindowsPath(b) / rel)
+                    if b and exists(cand):
+                        path = cand
+                        break
+            if path and exists(path):
+                found.append({"name": name, "path": path})
+        return found
+    for name, candidates in (("edge", ("microsoft-edge", "microsoft-edge-stable")),
+                             ("chrome", ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"))):
+        for c in candidates:
+            p = which(c)
+            if p:
+                found.append({"name": name, "path": p})
+                break
+    return found
+
+
+def _registry_app_path(exe: str) -> str | None:
+    try:
+        import winreg  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    key_path = rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}"
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):  # type: ignore[attr-defined]
+        try:
+            with winreg.OpenKey(hive, key_path) as k:  # type: ignore[attr-defined]
+                value, _ = winreg.QueryValueEx(k, "")  # type: ignore[attr-defined]
+                if value:
+                    return str(value)
+        except OSError:
+            continue
+    return None
+
+
+def webview2_version() -> str | None:
+    """Версия WebView2 Runtime из реестра (None — не найден или не Windows)."""
+    if not is_windows():
+        return None
+    try:
+        import winreg  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    paths = (
+        (winreg.HKEY_LOCAL_MACHINE, rf"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_CLIENT_GUID}"),
+        (winreg.HKEY_LOCAL_MACHINE, rf"SOFTWARE\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_CLIENT_GUID}"),
+        (winreg.HKEY_CURRENT_USER, rf"Software\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_CLIENT_GUID}"),
+    )
+    for hive, p in paths:
+        try:
+            with winreg.OpenKey(hive, p) as k:  # type: ignore[attr-defined]
+                value, _ = winreg.QueryValueEx(k, "pv")  # type: ignore[attr-defined]
+                if value and value != "0.0.0.0":
+                    return str(value)
+        except OSError:
+            continue
+    return None

@@ -1,0 +1,16 @@
+import { html, useEffect } from '../lib.js';
+import { useStore, setState, state } from '../store.js';
+import { t } from '../i18n.js';
+import { get } from '../api.js';
+import { Icon } from '../icons.js';
+import { TaskCard } from '../components/taskcard.js';
+
+export function TaskPage({ id }) {
+  const task = useStore((s) => s.tasks[id]);
+  useStore((s) => s.rev);
+  useEffect(() => {
+    if (!state.tasks[id]) get(`/tasks/${id}`).then((r) => setState({ tasks: { ...state.tasks, [id]: r.task } })).catch(() => {});
+  }, [id]);
+  return html`<header class="page-header"><a class="btn small" href="#/history"><${Icon} name="left" size=${14} /> ${t('nav.history')}</a></header>
+    ${task ? html`<${TaskCard} id=${id} />` : html`<p class="muted">${t('task.not_found')}</p>`}`;
+}

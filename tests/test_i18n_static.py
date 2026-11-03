@@ -1,0 +1,173 @@
+"""i18n: паритет ключей RU/EN, отсутствие захардкоженных строк и внешних ресурсов во фронтенде."""
+from __future__ import annotations
+
+import json
+import re
+
+from app.core import i18n
+from conftest import ROOT
+
+STATIC = ROOT / "static"
+OWN_FILES = [p for p in STATIC.rglob("*") if p.is_file() and p.suffix in {".js", ".html", ".css"} and "vendor" not in p.parts]
+CYRILLIC = re.compile("[А-Яа-яЁё]")
+
+
+def load(name):
+    return json.loads((ROOT / "i18n" / name).read_text(encoding="utf-8"))
+
+
+def test_ui_keys_match_between_languages():
+    ru, en = set(load("ru.json")), set(load("en.json"))
+    assert i18n.normalize_keys(ru) == i18n.normalize_keys(en), (
+        sorted(i18n.normalize_keys(ru) ^ i18n.normalize_keys(en)))
+
+
+def test_help_keys_and_sections_match():
+    ru, en = load("help.ru.json"), load("help.en.json")
+    assert set(ru) == set(en)
+    for k in ru:
+        assert set(ru[k]) == set(en[k]) == {"title", "what", "more", "less", "recommend", "when"}, k
+        assert all(isinstance(v, str) and v.strip() for v in (*ru[k].values(), *en[k].values())), k
+
+
+def test_no_empty_translations():
+    for name in ("ru.json", "en.json"):
+        for k, v in load(name).items():
+            assert isinstance(v, str) and v.strip(), (name, k)
+
+
+def test_plural_forms_complete():
+    ru, en = load("ru.json"), load("en.json")
+    for base in {i18n.plural_base(k) for k in ru if i18n.plural_base(k) != k}:
+        assert {f"{base}.{c}" for c in ("one", "few", "many", "other")} <= set(ru), base
+        assert {f"{base}.{c}" for c in ("one", "other")} <= set(en), base
+
+
+def test_placeholders_match_between_languages():
+    ru, en = load("ru.json"), load("en.json")
+    for k in set(ru) & set(en):
+        assert set(re.findall(r"\{(\w+)\}", ru[k])) == set(re.findall(r"\{(\w+)\}", en[k])), k
+
+
+def _strip_comments(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)            # /* … */ (js, css)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)             # <!-- … -->
+    return re.sub(r"(?<![:\"'])//[^\n]*", "", text)               # // … (но не http://)
+
+
+def test_cyrillic_only_in_dictionaries_and_comments():
+    """Тексты интерфейса — только в i18n/*.json. Комментарии в коде на русском допустимы."""
+    offenders = []
+    for p in OWN_FILES:
+        for n, line in enumerate(_strip_comments(p.read_text(encoding="utf-8")).splitlines(), 1):
+            if CYRILLIC.search(line):
+                offenders.append(f"{p.relative_to(ROOT)}:{n}: {line.strip()[:80]}")
+    assert not offenders, "захардкоженные строки интерфейса:\n" + "\n".join(offenders)
+
+
+def _used_static_keys():
+    keys = set()
+    for p in STATIC.rglob("*.js"):
+        if "vendor" in p.parts:
+            continue
+        src = p.read_text(encoding="utf-8")
+        for m in re.finditer(r"""\bt(?:n)?\(\s*(['"`])([A-Za-z0-9_.\-]+)\1""", src):
+            keys.add((m.group(2), "n" if re.match(r"\btn\(", src[m.start():m.start() + 3]) else "t"))
+    return keys
+
+
+def test_all_literal_keys_used_in_js_exist():
+    ru, en = load("ru.json"), load("en.json")
+    missing = []
+    for key, kind in _used_static_keys():
+        for name, d in (("ru", ru), ("en", en)):
+            ok = (f"{key}.other" in d) if kind == "n" else (key in d)
+            if not ok:
+                missing.append(f"{name}:{key}")
+    assert not missing, sorted(missing)
+
+
+def test_dynamic_key_families_exist():
+    """Ключи, собираемые в коде по шаблону (`state.${x}` и т. п.), перечислены здесь явно."""
+    ru, en = load("ru.json"), load("en.json")
+    from app.core.settings import DEFINITIONS
+    from app.core.tasks import FINAL_STATES, ACTIVE_STATES
+    families = {
+        "state.{}": sorted(FINAL_STATES | ACTIVE_STATES) + ["pausing"],
+        "toast.task.{}": sorted(FINAL_STATES),
+        "nav.{}": ["search", "docling", "models", "history", "settings", "lab"],
+        "metric.{}": ["tokens_per_s", "prompt_tokens", "vram_gb", "gpu_util"],
+        "log.level.{}": ["info", "warn", "error"],
+        "help.section.{}": ["what", "more", "less", "recommend", "when"],
+        "task.mode.{}": ["minimal", "animated", "detailed"],
+        "picker.title.{}": ["file", "files", "folder"],
+        "picker.place.{}": ["home", "desktop", "documents", "downloads"],
+        "settings.group.{}": ["ui", "tasks", "notify", "files", "paths", "about"],
+        "unitname.{}": ["windows", "pages", "files", "chunks"],
+        "stage.demo.{}": ["read", "window", "model", "found"],
+        "error.{}": ["app_closed", "cancelled_externally", "fs_not_found", "fs_not_dir", "fs_denied", "fs_empty_path",
+                     "fs_error", "error"],
+        "size.{}": ["b", "kb", "mb", "gb", "tb"],
+        "counter.{}": ["found"],
+    }
+    missing = [pattern.format(v) for pattern, values in families.items() for v in values
+               if pattern.format(v) not in ru or pattern.format(v) not in en]
+    for d in DEFINITIONS:
+        for dct in (ru, en):
+            if f"setting.{d.key}" not in dct:
+                missing.append(f"setting.{d.key}")
+        for opt in d.options or ():
+            if f"setting.{d.key}.opt.{opt}" not in ru or f"setting.{d.key}.opt.{opt}" not in en:
+                missing.append(f"setting.{d.key}.opt.{opt}")
+        if d.help:
+            assert d.help in load("help.ru.json"), d.help
+    for unit in ("windows", "pages", "files", "chunks", "items"):
+        assert f"unit.{unit}.other" in ru and f"unit.{unit}.other" in en
+    assert not missing, missing
+
+
+def test_demo_warning_texts_exist():
+    ru = load("ru.json")
+    assert all(f"warn.DEMO_NOTICE.{p}" in ru for p in ("title", "body", "action"))
+
+
+# --------------------------- офлайн: нет внешних ресурсов ---------------------
+URL_RE = re.compile(r"""(?:https?:)?//[A-Za-z0-9.\-]+\.[A-Za-z]{2,}[^\s"'`)<>]*""")
+NAMESPACE_OK = ("http://www.w3.org/",)
+
+
+def test_no_external_urls_in_static():
+    """Ни CDN, ни внешних шрифтов; URI пространств имён SVG (`http://www.w3.org/…`) — не запросы."""
+    bad = []
+    for p in STATIC.rglob("*"):
+        if not p.is_file() or p.suffix not in {".js", ".html", ".css", ".mjs", ".svg", ".json"}:
+            continue
+        if "licenses" in p.parts:
+            continue
+        text = p.read_text(encoding="utf-8", errors="replace")
+        for m in re.finditer(r"https?://[^\s\"'`)<>]+", text):
+            url = m.group(0)
+            if not url.startswith(NAMESPACE_OK):
+                bad.append(f"{p.relative_to(ROOT)}: {url}")
+        for m in re.finditer(r"""(?:src|href)\s*=\s*["']//""", text):
+            bad.append(f"{p.relative_to(ROOT)}: протокол-относительная ссылка")
+    assert not bad, bad
+
+
+def test_html_has_no_inline_script_or_style():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", html)         # только внешние скрипты
+    assert " style=" not in html and "<style" not in html and " onclick=" not in html
+
+
+def test_vendor_licenses_present():
+    names = {p.name for p in (STATIC / "vendor" / "licenses").iterdir()}
+    assert {"htm.LICENSE", "preact.LICENSE"} <= names
+
+
+def test_js_has_no_eval_or_inline_handlers():
+    for p in STATIC.rglob("*.js"):
+        if "vendor" in p.parts:
+            continue
+        src = p.read_text(encoding="utf-8")
+        assert not re.search(r"\beval\(|new Function\(|innerHTML\s*=", src), p.name

@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+
+# Данные и сборка (не коммитить: колёса, встроенный Python, модели)
+/data/
+/wheels/
+/python/
+/dist/
+/build/
+*.whl
+*.db
+*.db-wal
+*.db-shm
+
+# Редакторы / ОС
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Node (только для разового получения vendor-файлов)
+node_modules/
+*.tgz

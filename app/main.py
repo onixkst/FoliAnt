@@ -1,0 +1,94 @@
+"""Создание приложения FastAPI."""
+from __future__ import annotations
+
+import asyncio
+import mimetypes
+import time
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from . import APP_NAME, __version__
+from .api import fs_api, settings_api, system, tasks_api
+from .config import AppConfig
+from .core.db import Database
+from .core.events import EventBus
+from .core.settings import SettingsStore
+from .core.tasks import ACTIVE_STATES, TaskManager
+from .demo import DemoRuntime
+from .demo import task as demo_task
+from .security import SecurityMiddleware
+from .services import Services
+
+
+def _fix_mimetypes() -> None:
+    """На Windows mimetypes читает реестр, где .js бывает text/plain — ES-модули тогда не загрузятся."""
+    for ext, mime in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".css", "text/css"),
+                      (".json", "application/json"), (".svg", "image/svg+xml"), (".wasm", "application/wasm")):
+        mimetypes.add_type(mime, ext)
+
+
+def create_app(cfg: AppConfig) -> FastAPI:
+    _fix_mimetypes()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        cfg.ensure_dirs()
+        db = Database(cfg.db_path)
+        bus = EventBus()
+        demo: DemoRuntime | None = None
+        overrides: dict = {}
+        if cfg.demo:
+            demo = DemoRuntime(cfg.root)
+            overrides = await asyncio.to_thread(demo.start)
+        settings = SettingsStore(db, bus, overrides)
+        tasks = TaskManager(db, bus, settings, cfg.logs_dir)
+        if cfg.demo or cfg.dev:
+            tasks.register(demo_task.KIND)
+        app.state.svc = Services(cfg=cfg, db=db, bus=bus, settings=settings, tasks=tasks, demo=demo)
+        await tasks.start()
+        watcher = asyncio.create_task(_idle_watcher(app, cfg, bus, tasks))
+        try:
+            yield
+        finally:
+            watcher.cancel()
+            bus.close_all()
+            await tasks.stop()
+            if demo is not None:
+                await asyncio.to_thread(demo.stop)
+            db.close()
+
+    app = FastAPI(title=APP_NAME, version=__version__, lifespan=lifespan,
+                  docs_url="/api/docs" if cfg.dev else None, redoc_url=None,
+                  openapi_url="/api/openapi.json" if cfg.dev else None)
+    app.state.request_exit = lambda: None   # подменяет ServerThread
+    app.include_router(system.router, prefix="/api")
+    app.include_router(settings_api.router, prefix="/api")
+    app.include_router(tasks_api.router, prefix="/api")
+    app.include_router(fs_api.router, prefix="/api")
+    app.mount("/", StaticFiles(directory=cfg.static_dir, html=True), name="static")
+    app.add_middleware(SecurityMiddleware, token=cfg.token)
+    return app
+
+
+async def _idle_watcher(app: FastAPI, cfg: AppConfig, bus: EventBus, tasks: TaskManager) -> None:
+    """Режимы без слежения за окном: выходим, когда нет клиентов и активных задач `idle_exit_s` секунд."""
+    started = time.monotonic()
+    try:
+        while True:
+            await asyncio.sleep(1.0)
+            limit = cfg.idle_exit_s
+            if limit <= 0:
+                continue
+            busy = any(v["state"] in ACTIVE_STATES for v in tasks.snapshot(recent=0))
+            if bus.client_count > 0 or busy:
+                continue
+            quiet_since = max(bus.last_client_change, started)
+            if time.monotonic() - quiet_since >= limit:
+                exit_cb: Callable[[], None] = app.state.request_exit
+                exit_cb()
+                return
+    except asyncio.CancelledError:
+        pass

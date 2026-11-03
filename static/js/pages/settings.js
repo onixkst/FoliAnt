@@ -1,0 +1,73 @@
+import { html, useState } from '../lib.js';
+import { useStore, setState, state, toast } from '../store.js';
+import { t, has, loadLang } from '../i18n.js';
+import { put, del } from '../api.js';
+import { PageHeader, Switch, HelpButton } from '../components/common.js';
+
+const GROUPS = ['ui', 'tasks', 'notify', 'files', 'paths'];
+
+async function save(key, value) {
+  const before = state.settings[key];
+  setState({ settings: { ...state.settings, [key]: value } });
+  try {
+    await put('/settings', { values: { [key]: value } });
+    if (key === 'ui.language') await loadLang(value);
+    if (key === 'notify.system' && value && 'Notification' in window && Notification.permission === 'default') {
+      await Notification.requestPermission();
+    }
+  } catch (e) {
+    setState({ settings: { ...state.settings, [key]: before } });
+    toast('error', 'toast.setting_failed', { reason: e.message });
+  }
+}
+
+function Control({ def, value, locked }) {
+  const [draft, setDraft] = useState(null);
+  const id = `set-${def.key}`;
+  if (def.type === 'bool') {
+    return html`<${Switch} checked=${value} disabled=${locked} onChange=${(v) => save(def.key, v)} />`;
+  }
+  if (def.type === 'enum') {
+    return html`<select id=${id} class="input" value=${value} disabled=${locked} onChange=${(e) => save(def.key, e.target.value)}>
+      ${def.options.map((o) => html`<option value=${o}>${t(`setting.${def.key}.opt.${o}`)}</option>`)}</select>`;
+  }
+  const num = def.type === 'int' || def.type === 'float';
+  const commit = () => {
+    if (draft === null) return;
+    const v = num ? Number(draft) : draft;
+    setDraft(null);
+    if (v !== value) save(def.key, v);
+  };
+  return html`<input id=${id} class="input" type=${num ? 'number' : 'text'} min=${def.min ?? undefined} max=${def.max ?? undefined}
+      value=${draft ?? value} disabled=${locked} onInput=${(e) => setDraft(e.target.value)} onBlur=${commit}
+      onKeyDown=${(e) => { if (e.key === 'Enter') commit(); }} />`;
+}
+
+export function SettingsPage() {
+  const schema = useStore((s) => s.schema);
+  const values = useStore((s) => s.settings);
+  const sys = useStore((s) => s.sys);
+  useStore((s) => s.rev);
+  return html`<${PageHeader} title=${t('nav.settings')} />
+    ${GROUPS.map((g) => {
+      const defs = schema.filter((d) => d.group === g);
+      if (!defs.length) return null;
+      return html`<section class="card" key=${g}><h2>${t(`settings.group.${g}`)}</h2>
+        ${defs.map((d) => html`<div class="setting-row" key=${d.key}>
+          <div class="setting-text"><label for=${`set-${d.key}`}>${t(`setting.${d.key}`)}</label>
+            ${has(`setting.${d.key}.desc`) ? html`<div class="muted">${t(`setting.${d.key}.desc`)}</div>` : null}</div>
+          <div class="setting-control">${d.help ? html`<${HelpButton} id=${d.help} />` : null}
+            <${Control} def=${d} value=${values[d.key]} locked=${sys.demo && (d.key === 'ollama.url' || d.key === 'docling.python')} /></div>
+        </div>`)}
+      </section>`;
+    })}
+    <section class="card"><h2>${t('settings.group.about')}</h2>
+      <dl class="kv">
+        <dt>${t('about.version')}</dt><dd>${sys.version}${sys.demo ? ` (${t('demo.badge')})` : ''}</dd>
+        <dt>${t('about.python')}</dt><dd>${sys.python} · ${sys.platform}</dd>
+        <dt>${t('about.window_mode')}</dt><dd>${sys.window_mode}</dd>
+        <dt>${t('about.pywebview')}</dt><dd>${sys.pywebview_installed ? t('common.yes') : t('common.no')}${sys.webview2 ? ` · WebView2 ${sys.webview2}` : ''}</dd>
+        <dt>${t('about.fts5')}</dt><dd>${sys.fts5 ? t('common.yes') : t('common.no')}</dd>
+        <dt>${t('about.data_dir')}</dt><dd><code>${sys.data_dir}</code></dd>
+      </dl></section>`;
+}

@@ -1,0 +1,26 @@
+{
+  "eta_window": {
+    "title": "ETA averaging window",
+    "what": "How many of the latest steps (windows, pages, chunks) are used to compute speed and remaining time.",
+    "more": "The estimate is steadier but reacts more slowly to speed changes (e.g. after a heavier document starts).",
+    "less": "The estimate adapts faster but jitters more because of single long or short steps.",
+    "recommend": "Does not depend on the GPU. 10 suits both 8 GB and 12 GB.",
+    "when": "Increase if the estimate is too jumpy on your documents; decrease if it lags."
+  },
+  "num_ctx": {
+    "title": "num_ctx (context, tokens)",
+    "what": "How many tokens the model holds in mind: prompt and answer together.",
+    "more": "Larger windows fit, but memory grows (KV cache roughly linearly) and processing slows down.",
+    "less": "Saves memory and is faster, but text that does not fit the context is silently truncated.",
+    "recommend": "8192 for ~8B models on 8 GB; on 12 GB you can use 12288–16384 while the VRAM estimate stays green.",
+    "when": "Change together with the scan window size."
+  },
+  "temperature": {
+    "title": "temperature",
+    "what": "Randomness of the model's answers.",
+    "more": "More varied answers, but a higher risk of invention and inexact quotes.",
+    "less": "More stable and repeatable answers.",
+    "recommend": "For search and quotes use 0–0.2. Does not depend on the GPU.",
+    "when": "Almost never: keep it low for search."
+  }
+}

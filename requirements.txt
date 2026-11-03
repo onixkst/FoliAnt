@@ -1,0 +1,13 @@
+# Окружение самой программы DocLens (лёгкое). Docling и torch сюда НЕ входят.
+# Версии — те, с которыми прошли тесты в облаке (Python 3.13); целевой Python на ПК — 3.11/3.12.
+fastapi==0.162.0
+uvicorn==0.54.0
+httpx==0.28.1
+numpy>=2.2,<3          # 2.5.x требует Python 3.12+; на 3.11 встанет 2.4.x
+psutil==7.2.2
+pypdfium2==5.14.0
+openpyxl==3.1.5
+snowballstemmer==3.1.1
+rapidfuzz==3.14.6
+# Окно приложения (только Windows; без него работает запасной режим Edge/Chrome --app)
+pywebview>=5.0; sys_platform == "win32"

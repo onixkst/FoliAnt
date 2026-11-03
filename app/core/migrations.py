@@ -1,0 +1,65 @@
+"""Миграции схемы SQLite. Версия схемы = PRAGMA user_version = число применённых миграций.
+
+Каждый этап разработки ДОБАВЛЯЕТ новые элементы в конец списка MIGRATIONS
+(старые не редактируются).
+"""
+
+MIGRATIONS: list[str] = [
+    # --- M0: ядро ---------------------------------------------------------
+    """
+    CREATE TABLE settings (
+        key        TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL
+    );
+    CREATE TABLE profiles (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        name           TEXT NOT NULL UNIQUE,
+        hardware_label TEXT,
+        json           TEXT NOT NULL DEFAULT '{}',
+        created        REAL
+    );
+    CREATE TABLE tasks (
+        id           TEXT PRIMARY KEY,
+        kind         TEXT NOT NULL,
+        title        TEXT NOT NULL,
+        params_json  TEXT NOT NULL DEFAULT '{}',
+        state        TEXT NOT NULL,
+        created      REAL NOT NULL,
+        started      REAL,
+        finished     REAL,
+        duration_s   REAL,
+        summary_json TEXT NOT NULL DEFAULT '{}',
+        error        TEXT,
+        parent_id    TEXT
+    );
+    CREATE INDEX idx_tasks_created ON tasks(created DESC);
+    CREATE TABLE task_log (
+        id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id TEXT NOT NULL,
+        ts      REAL NOT NULL,
+        level   TEXT NOT NULL,
+        message TEXT NOT NULL
+    );
+    CREATE INDEX idx_task_log_task ON task_log(task_id, id);
+    CREATE TABLE task_checkpoints (
+        task_id    TEXT NOT NULL,
+        key        TEXT NOT NULL,
+        value_json TEXT NOT NULL,
+        PRIMARY KEY (task_id, key)
+    );
+    CREATE TABLE task_steps (
+        task_id TEXT NOT NULL,
+        idx     INTEGER NOT NULL,
+        label   TEXT,
+        units   REAL NOT NULL,
+        weight  REAL NOT NULL,
+        seconds REAL NOT NULL,
+        PRIMARY KEY (task_id, idx)
+    );
+    CREATE TABLE recent_paths (
+        path TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        used REAL NOT NULL
+    );
+    """,
+]
