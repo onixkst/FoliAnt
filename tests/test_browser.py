@@ -35,5 +35,7 @@ def test_e2e_m0_scenario(tmp_path):
         r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_m0.js"), srv.url, str(DATA / "md")],
                            env=env, capture_output=True, text=True, timeout=180)
         assert r.returncode == 0 and "E2E M0 OK" in r.stdout, r.stdout + r.stderr
+        srv.join(10)
+        assert not srv.alive                      # «Закрыть программу полностью» остановил сервер
     finally:
         srv.stop()

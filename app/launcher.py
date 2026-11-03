@@ -11,6 +11,7 @@ from pathlib import Path
 from . import APP_NAME, platform_win
 from .config import DEFAULT_IDLE_EXIT_S, AppConfig
 from .desktop import run_webview
+from .window import WindowControl
 
 log = logging.getLogger("doclens.launcher")
 MODES = ("auto", "pywebview", "app", "browser")
@@ -24,6 +25,8 @@ def app_mode_command(browser_path: str, url: str, profile_dir: Path) -> list[str
 
 
 def open_window(url: str, cfg: AppConfig, requested: str = "auto", *,
+                control: WindowControl | None = None, on_quit: Callable[[], None] | None = None,
+                close_action: Callable[[], str] | None = None,
                 run_pywebview: Callable[..., bool] = run_webview,
                 popen: Callable[..., subprocess.Popen] = subprocess.Popen,
                 open_browser: Callable[[str], bool] = webbrowser.open,
@@ -34,6 +37,7 @@ def open_window(url: str, cfg: AppConfig, requested: str = "auto", *,
     """
     if requested not in MODES:
         raise ValueError(requested)
+    control = control or WindowControl()
     order = ["pywebview", "app", "browser"] if requested == "auto" else [requested]
 
     for mode in order:
@@ -42,7 +46,8 @@ def open_window(url: str, cfg: AppConfig, requested: str = "auto", *,
                 log.info("WebView2 не найден — пропускаю pywebview")
                 continue
             cfg.window_mode = "pywebview"
-            if run_pywebview(url, APP_NAME, cfg.data_dir / "webview", debug=cfg.dev):
+            if run_pywebview(url, APP_NAME, cfg.data_dir / "webview", debug=cfg.dev, control=control,
+                             on_quit=on_quit, close_action=close_action):
                 return "pywebview"
             cfg.window_mode = "none"
         elif mode == "app":
@@ -55,14 +60,18 @@ def open_window(url: str, cfg: AppConfig, requested: str = "auto", *,
             t0 = time.monotonic()
             try:
                 proc = popen(app_mode_command(found[0]["path"], url, profile))
+                control.attach("app", close=lambda p=proc: p.terminate())
                 proc.wait()
             except OSError:
                 log.exception("не удалось запустить %s", found[0]["name"])
                 cfg.window_mode = "none"
                 continue
+            finally:
+                control.detach()
             return "app" if time.monotonic() - t0 >= QUICK_EXIT_S else "app-detached"
         elif mode == "browser":
             cfg.window_mode = "browser"
+            control.attach("browser")        # вкладку закрыть из программы нельзя
             if open_browser(url):
                 return "browser"
             cfg.window_mode = "none"

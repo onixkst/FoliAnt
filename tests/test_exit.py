@@ -1,0 +1,282 @@
+"""Выход из программы (закрыть полностью / только окно) и перетаскивание файлов в pywebview."""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import threading
+import time
+import types
+import urllib.request
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import desktop, platform_win
+from app.config import COOKIE_NAME, AppConfig
+from app.main import create_app
+from app.window import WindowControl
+from conftest import ROOT
+from test_launch import make_fake_webview
+
+
+def wait_for(cond, timeout=3.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+# ------------------------------- WindowControl --------------------------------
+def test_window_control_close_and_ask():
+    c = WindowControl()
+    assert not c.can_close and c.close() is False and c.ask() is False
+    seen = []
+    c.attach("pywebview", close=lambda: seen.append("close"), ask=lambda: seen.append("ask"))
+    assert c.can_close and c.close() and c.ask() and seen == ["close", "ask"]
+    c.detach()
+    assert not c.can_close
+
+
+def test_window_control_close_swallows_errors():
+    c = WindowControl()
+
+    def boom():
+        raise RuntimeError("already closed")
+
+    c.attach("app", close=boom)
+    assert c.close() is False
+
+
+# --------------------------------- DesktopApi ---------------------------------
+@pytest.fixture
+def api_env(monkeypatch, tmp_path):
+    wv = make_fake_webview(True)
+    monkeypatch.setitem(sys.modules, "webview", wv)
+    dom = types.ModuleType("webview.dom")
+
+    class DOMEventHandler:
+        def __init__(self, callback, prevent_default=False, stop_propagation=False, *a, **k):
+            self.callback, self.prevent_default, self.stop_propagation = callback, prevent_default, stop_propagation
+
+    dom.DOMEventHandler = DOMEventHandler
+    monkeypatch.setitem(sys.modules, "webview.dom", dom)
+    control = WindowControl()
+    quits = []
+    setting = {"v": "ask"}
+    api = desktop.DesktopApi(control, on_quit=lambda: quits.append(1), close_action=lambda: setting["v"])
+    assert desktop.run_webview("http://x", "t", tmp_path / "w", api=api) is True
+    assert control.can_close is False                            # start() вернулся = окно закрыто → control отсоединён
+    api.bind(wv, wv.window)                                      # дальше имитируем «окно открыто»
+    return types.SimpleNamespace(wv=wv, api=api, control=control, quits=quits, setting=setting)
+
+
+def test_run_webview_wires_events_and_control(api_env):
+    w = api_env.wv.window
+    assert api_env.api.on_closing in w.events.closing.items and api_env.api.on_loaded in w.events.loaded.items
+    assert api_env.control.mode == "pywebview"
+
+
+def test_closing_ask_cancels_and_asks_page(api_env):
+    assert api_env.api.on_closing() is False                      # × → закрытие отменено
+    assert wait_for(lambda: any("doclens-exit-request" in s for s in api_env.wv.calls["evaluated"]))
+    assert api_env.control.choice is None
+
+
+def test_second_click_on_x_while_dialog_open_closes_window_only(api_env):
+    assert api_env.api.on_closing() is False
+    assert api_env.api.on_closing() is True
+    assert api_env.control.choice == "background" and api_env.control.background is True
+
+
+def test_closing_with_remembered_choices(api_env):
+    api_env.setting["v"] = "quit"
+    assert api_env.api.on_closing() is True
+    assert api_env.control.choice == "quit" and wait_for(lambda: api_env.quits == [1])
+
+
+def test_closing_background_setting(api_env):
+    api_env.setting["v"] = "background"
+    assert api_env.api.on_closing() is True and api_env.control.choice == "background" and api_env.quits == []
+
+
+def test_exit_quit_and_close_window_from_js(api_env):
+    assert api_env.api.exit("close_window") is True
+    assert api_env.control.choice == "background" and wait_for(lambda: api_env.wv.calls["destroyed"] == 1)
+    assert api_env.api.on_closing() is True                       # destroy() → повторный × пропускается без диалога
+    api_env.control.choice = None
+    assert api_env.api.exit("quit") is True and wait_for(lambda: api_env.quits == [1])
+    assert api_env.api.exit("nonsense") is False
+
+
+def test_drop_handler_registered_once_with_prevent_default(api_env):
+    drop = api_env.wv.window.dom.document.events.drop
+    api_env.api.on_loaded()
+    api_env.api.on_loaded()                                       # loaded может сработать ещё раз
+    assert len(drop.items) == 1
+    h = drop.items[0]
+    assert h.callback == api_env.api.on_drop and h.prevent_default is True
+
+
+def test_drop_forwards_full_paths_to_page(api_env):
+    event = {"type": "drop", "dataTransfer": {"files": [
+        {"name": "файл.pdf", "pywebviewFullPath": r"D:\Документы\файл.pdf"},
+        {"name": "x.md", "pywebviewFullPath": r"D:\x.md"}, {"name": "no-path"}]}}
+    api_env.api.on_drop(event)
+    script = api_env.wv.calls["evaluated"][-1]
+    assert script.startswith("window.__doclensDrop && window.__doclensDrop(")
+    payload = json.loads(script[script.index("(", 30) + 1:-1])
+    assert payload == ["D:\\Документы\\файл.pdf", "D:\\x.md"]      # кириллица и обратные слеши не портятся
+
+
+def test_drop_without_paths_reports_empty_list(api_env):
+    api_env.api.on_drop({"type": "drop", "dataTransfer": {"files": [{"name": "a"}]}})
+    assert api_env.wv.calls["evaluated"][-1].endswith("([])")
+
+
+def test_old_pywebview_without_dom_api_does_not_break_window(monkeypatch, tmp_path):
+    wv = make_fake_webview(False)
+    monkeypatch.setitem(sys.modules, "webview", wv)
+    monkeypatch.setitem(sys.modules, "webview.dom", None)         # импорт DOMEventHandler падает
+    api = desktop.DesktopApi()
+    assert desktop.run_webview("http://x", "t", tmp_path / "w", api=api) is True
+    api.on_loaded()                                               # не бросает
+    assert api._drop_registered is False
+
+
+def test_missing_pywebview_prints_install_hint(monkeypatch, tmp_path, capsys):
+    monkeypatch.setitem(sys.modules, "webview", None)
+    assert desktop.run_webview("http://x", "t", tmp_path / "w") is False
+    out = capsys.readouterr().out
+    assert "pip install -r requirements.txt" in out
+
+
+# ------------------------------------ HTTP API ---------------------------------
+@pytest.fixture
+def app_client(tmp_path):
+    cfg = AppConfig(data_dir=tmp_path / "d", dev=True, idle_exit_s=30)
+    app = create_app(cfg)
+    exits = []
+    app.state.request_exit = lambda: exits.append(1)
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        c.cookies.set(COOKIE_NAME, cfg.token)
+        yield c, app, cfg, exits
+
+
+def test_app_state_reports_active_tasks_and_window(app_client):
+    c, app, cfg, _ = app_client
+    app.state.window.attach("app", close=lambda: None)
+    c.post("/api/tasks", json={"kind": "demo.fake", "params": {"steps": 50, "step_seconds": 0.1}, "title": "Скан"})
+    time.sleep(0.2)
+    d = c.get("/api/app/state").json()
+    assert d["window_mode"] == "app" and d["can_close_window"] is True and d["close_action"] == "ask"
+    assert [t["title"] for t in d["active_tasks"]] == ["Скан"]
+
+
+def test_exit_quit_interrupts_tasks_and_requests_shutdown(app_client):
+    c, app, cfg, exits = app_client
+    r = c.post("/api/app/exit", json={"action": "quit"})
+    assert r.json()["ok"] is True and app.state.window.choice == "quit"
+    assert wait_for(lambda: exits == [1])                         # завершение запрошено с задержкой 0.4 с
+
+
+def test_exit_close_window_keeps_server_and_disables_idle_exit(app_client):
+    c, app, cfg, exits = app_client
+    closed = []
+    app.state.window.attach("app", close=lambda: closed.append(1))
+    r = c.post("/api/app/exit", json={"action": "close_window"}).json()
+    assert r["closed"] is True and closed == [1]
+    assert app.state.window.background is True and cfg.idle_exit_s == 0 and exits == []
+    assert c.get("/api/app/state").json()["background"] is True
+
+
+def test_exit_close_window_in_browser_tab_cannot_close(app_client):
+    c, app, cfg, _ = app_client
+    app.state.window.attach("browser")
+    assert c.post("/api/app/exit", json={"action": "close_window"}).json()["closed"] is False
+
+
+def test_exit_rejects_unknown_action_and_requires_auth(app_client, tmp_path):
+    c, *_ = app_client
+    assert c.post("/api/app/exit", json={"action": "reboot"}).status_code == 422
+    c.cookies.clear()
+    assert c.post("/api/app/exit", json={"action": "quit"}).status_code == 403
+
+
+def test_close_action_setting_validated(app_client):
+    c, *_ = app_client
+    assert c.put("/api/settings", json={"values": {"app.close_action": "background"}}).status_code == 200
+    assert c.put("/api/settings", json={"values": {"app.close_action": "explode"}}).status_code == 422
+
+
+def test_server_request_exit_closes_window_first(tmp_path):
+    from app.server import ServerThread
+    srv = ServerThread(AppConfig(data_dir=tmp_path / "d"))
+    srv.start()
+    closed = []
+    srv.app.state.window.attach("pywebview", close=lambda: closed.append(1))
+    srv.stop()
+    assert closed == [1] and not srv.alive
+
+
+# ----------------------------------- start.py ---------------------------------
+def test_decide_after_close():
+    sys.path.insert(0, str(ROOT))
+    import start
+    c = WindowControl()
+    assert start.decide_after_close(c, "ask") == "legacy"
+    assert start.decide_after_close(c, "quit") == "quit" and start.decide_after_close(c, "background") == "background"
+    c.choice = "background"
+    assert start.decide_after_close(c, "quit") == "background"    # явный выбор в диалоге сильнее настройки
+    c.choice = "quit"
+    assert start.decide_after_close(c, "ask") == "quit"
+
+
+def _spawn_server(tmp_path, *extra):
+    return subprocess.Popen([sys.executable, str(ROOT / "start.py"), "--demo", "--no-window", "--data-dir",
+                             str(tmp_path / "d"), *extra], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8")
+
+
+def test_start_quit_stops_running_instance(tmp_path):
+    proc = _spawn_server(tmp_path)
+    try:
+        url = proc.stdout.readline().strip()
+        port = url.split(":")[2].split("/")[0]
+        assert json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=5))["app"] == "doclens"
+        r = subprocess.run([sys.executable, str(ROOT / "start.py"), "--demo", "--quit", "--data-dir", str(tmp_path / "d")],
+                           capture_output=True, text=True, encoding="utf-8", timeout=30)
+        assert r.returncode == 0 and "остановлена" in r.stdout
+        assert proc.wait(timeout=15) == 0                         # процесс сервера завершился штатно
+        assert not (tmp_path / "d" / "instance.json").exists()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+
+def test_start_quit_without_running_instance(tmp_path):
+    r = subprocess.run([sys.executable, str(ROOT / "start.py"), "--quit", "--data-dir", str(tmp_path / "none")],
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert r.returncode == 0 and "не найдена" in r.stdout
+
+
+def test_start_reports_missing_libraries(monkeypatch, capsys):
+    sys.path.insert(0, str(ROOT))
+    import start
+    monkeypatch.setattr(start, "missing_modules", lambda: ["fastapi"])
+    assert start.main(["--no-window", "--data-dir", "x"]) == 3
+    err = capsys.readouterr().err
+    assert "pip install -r requirements.txt" in err and "fastapi" in err
+
+
+def test_spawn_window_client_command(monkeypatch, tmp_path):
+    sys.path.insert(0, str(ROOT))
+    import start
+    seen = {}
+    monkeypatch.setattr(start.subprocess, "Popen", lambda cmd, **kw: seen.update(cmd=cmd, kw=kw))
+    start.spawn_window_client(AppConfig(data_dir=tmp_path / "d", demo=True), "pywebview")
+    assert seen["cmd"][1].endswith("start.py") and "--demo" in seen["cmd"]
+    assert seen["cmd"][seen["cmd"].index("--window") + 1] == "pywebview"
+    assert seen["cmd"][seen["cmd"].index("--data-dir") + 1] == str(tmp_path / "d")

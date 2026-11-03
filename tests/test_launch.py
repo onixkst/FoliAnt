@@ -104,19 +104,41 @@ def test_idle_policy():
 
 
 # ------------------------------ pywebview -------------------------------------
+class EventList:
+    """Подобие pywebview.event.Event: поддерживает `+=`."""
+
+    def __init__(self):
+        self.items = []
+
+    def __iadd__(self, fn):
+        self.items.append(fn)
+        return self
+
+
 def make_fake_webview(new_api: bool, fail_start=False):
     wv = types.ModuleType("webview")
     wv.created = {}
-    calls = {}
+    calls = {"evaluated": [], "destroyed": 0}
 
     class Window:
+        def __init__(self):
+            self.events = types.SimpleNamespace(closing=EventList(), loaded=EventList())
+            self.dom = types.SimpleNamespace(document=types.SimpleNamespace(events=types.SimpleNamespace(drop=EventList())))
+
         def create_file_dialog(self, kind, **kw):
             calls["dialog"] = (kind, kw)
             return ["/a.pdf", "/b.pdf"]
 
+        def evaluate_js(self, script):
+            calls["evaluated"].append(script)
+
+        def destroy(self):
+            calls["destroyed"] += 1
+
     def create_window(title, url, **kw):
         wv.created.update(title=title, url=url, **kw)
-        return Window()
+        wv.window = Window()
+        return wv.window
 
     def start(debug=False, private_mode=True, storage_path=None):
         if fail_start:

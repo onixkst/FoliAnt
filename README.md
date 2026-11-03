@@ -10,10 +10,13 @@
 ## Запуск / Run
 
 ```bat
+Setup.bat           :: один раз: установка библиотек (нужен интернет), включая pywebview для окна приложения
 Start.bat --demo
+Start.bat --quit    :: остановить уже запущенную программу
 ```
 
 `--demo` поднимает заглушки Ollama и Docling (моделей и GPU не нужно); данные демо лежат в `data\demo`. Без `--demo` программа работает с реальной Ollama (адрес в настройках).
+Закрытие окна: диалог «закрыть полностью» / «только окно, работать в фоне» (вернуть: `Start.bat` или Enter в консоли).
 Параметры: `--window auto|pywebview|app|browser`, `--no-window`, `--idle-exit N`, `--port N`, `--data-dir PATH`.
 
 Проверка окружения (пришлите `data\verify_report.txt`): `python tools\verify_env.py --docling-python <python.exe Docling>` — подробности в `VERIFY_ON_PC.md`.

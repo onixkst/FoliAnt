@@ -5,6 +5,7 @@ rem NOTE: keep this file ASCII-only: cmd.exe mangles UTF-8 in .bat files.
 cd /d "%~dp0"
 set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
+chcp 65001 >nul
 set "PY="
 if exist "python\python.exe" set "PY=python\python.exe"
 if not defined PY (

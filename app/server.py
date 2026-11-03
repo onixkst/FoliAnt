@@ -47,6 +47,7 @@ class ServerThread:
             time.sleep(0.05)
 
     def request_exit(self) -> None:
+        self.app.state.window.close()                 # закрыть окно (pywebview / Edge --app), если оно есть
         svc = getattr(self.app.state, "svc", None)
         if svc is not None:
             svc.bus.close_all()

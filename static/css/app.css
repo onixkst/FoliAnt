@@ -157,3 +157,13 @@ a { color: var(--accent); } code, pre, .mono { font-family: var(--mono); }
 @keyframes slide-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 :root[data-anim="off"] *, :root[data-anim="off"] *::before, :root[data-anim="off"] *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* --- выход из программы --- */
+.sidebar-buttons { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+.sidebar.collapsed .sidebar-buttons { flex-direction: column; }
+.exit-btn { color: var(--err); border-color: transparent; background: transparent; } .exit-btn:hover:not(:disabled) { background: var(--err-soft); }
+.exit-dialog { width: min(520px, 94vw); } .exit-body { padding: 14px 16px; display: grid; gap: 10px; }
+.exit-choice { font: inherit; display: flex; gap: 14px; align-items: center; text-align: left; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; }
+.exit-choice:hover { border-color: var(--accent); background: var(--accent-soft); } .exit-choice span { display: grid; gap: 2px; } .exit-choice .muted { font-size: .92em; }
+.exit-screen { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; z-index: 100; }
+.exit-card { max-width: 520px; text-align: center; display: grid; gap: 8px; justify-items: center; }

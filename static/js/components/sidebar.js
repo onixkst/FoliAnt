@@ -5,6 +5,7 @@ import { Icon } from '../icons.js';
 import { formatDuration, percent } from '../format.js';
 import { get, put } from '../api.js';
 import { taskTitle } from '../events.js';
+import { openExitDialog } from './exitdialog.js';
 
 const ACTIVE = ['queued', 'running', 'paused', 'cancelling'];
 
@@ -66,7 +67,11 @@ export function Sidebar() {
     <div class="sidebar-bottom">
       ${collapsed ? null : html`<${ActiveTask} />`}
       ${collapsed ? null : html`<${OllamaStatus} />`}
-      <button type="button" class="icon-btn collapse-btn" aria-label=${t(collapsed ? 'sidebar.expand' : 'sidebar.collapse')}
-              title=${t(collapsed ? 'sidebar.expand' : 'sidebar.collapse')} onClick=${toggle}><${Icon} name="menu" /></button>
+      <div class="sidebar-buttons">
+        <button type="button" class="icon-btn collapse-btn" aria-label=${t(collapsed ? 'sidebar.expand' : 'sidebar.collapse')}
+                title=${t(collapsed ? 'sidebar.expand' : 'sidebar.collapse')} onClick=${toggle}><${Icon} name="menu" /></button>
+        <button type="button" class="btn small exit-btn" aria-label=${t('exit.button')} title=${t('exit.button')} onClick=${openExitDialog}>
+          <${Icon} name="power" size=${16} />${collapsed ? null : html` <span>${t('exit.button')}</span>`}</button>
+      </div>
     </div></aside>`;
 }

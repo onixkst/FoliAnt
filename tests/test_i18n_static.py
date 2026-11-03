@@ -102,7 +102,7 @@ def test_dynamic_key_families_exist():
         "task.mode.{}": ["minimal", "animated", "detailed"],
         "picker.title.{}": ["file", "files", "folder"],
         "picker.place.{}": ["home", "desktop", "documents", "downloads"],
-        "settings.group.{}": ["ui", "tasks", "notify", "files", "paths", "about"],
+        "settings.group.{}": ["ui", "window", "tasks", "notify", "files", "paths", "about"],
         "unitname.{}": ["windows", "pages", "files", "chunks"],
         "stage.demo.{}": ["read", "window", "model", "found"],
         "error.{}": ["app_closed", "cancelled_externally", "fs_not_found", "fs_not_dir", "fs_denied", "fs_empty_path",

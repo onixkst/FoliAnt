@@ -24,7 +24,7 @@ class SettingDef:
     key: str
     type: str                       # enum | bool | int | float | str
     default: Any
-    group: str                      # ui | tasks | notify | paths | files
+    group: str                      # ui | window | tasks | notify | paths | files
     options: tuple[str, ...] | None = None
     min: float | None = None
     max: float | None = None
@@ -45,6 +45,7 @@ DEFINITIONS: tuple[SettingDef, ...] = (
     SettingDef("ui.task_detail", "enum", "animated", "ui", options=("minimal", "animated", "detailed")),
     SettingDef("ui.results_view", "enum", "linked", "ui", options=("feed", "table", "linked")),
     SettingDef("ui.sidebar_collapsed", "bool", False, "ui"),
+    SettingDef("app.close_action", "enum", "ask", "window", options=("ask", "quit", "background")),
     SettingDef("tasks.eta_window", "int", 10, "tasks", min=3, max=100, help="eta_window"),
     SettingDef("notify.system", "bool", False, "notify"),
     SettingDef("notify.sound", "bool", False, "notify"),

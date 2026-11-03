@@ -12,6 +12,7 @@ import { HistoryPage } from './pages/history.js';
 import { SettingsPage } from './pages/settings.js';
 import { LabPage } from './pages/lab.js';
 import { TaskPage } from './pages/taskpage.js';
+import { ExitDialog, ExitScreen, installExitRequestListener } from './components/exitdialog.js';
 
 const PAGES = { search: SearchPage, docling: DoclingPage, models: ModelsPage, history: HistoryPage,
   settings: SettingsPage, lab: LabPage };
@@ -34,7 +35,7 @@ export function applyUi() {
 
 function App() {
   const route = useStore((s) => s.route);
-  const connected = useStore((s) => s.connected);
+  const connected = useStore((s) => s.connected) || Boolean(state.exited);
   const sys = useStore((s) => s.settings['ui.theme']);
   useStore((s) => s.settings['ui.animations']);
   useStore((s) => s.settings['ui.font_size']);
@@ -48,7 +49,7 @@ function App() {
       ${connected ? null : html`<div class="banner err" role="alert">${t('conn.lost')}</div>`}
       ${route.page === 'task' ? html`<${TaskPage} id=${route.arg} />` : html`<${Page} />`}
     </main>
-    <${HelpPanel} /><${PickerHost} /><${Toasts} />
+    <${HelpPanel} /><${PickerHost} /><${ExitDialog} /><${Toasts} /><${ExitScreen} />
   </div>`;
 }
 
@@ -59,6 +60,7 @@ async function boot() {
   applyUi();
   media.addEventListener('change', applyUi);
   window.addEventListener('hashchange', parseRoute);
+  installExitRequestListener();
   parseRoute();
   connectEvents(handleEvent, (ok) => setState({ connected: ok }));
   // при закрытии окна сообщаем серверу (он сам решит, завершаться ли)

@@ -106,7 +106,8 @@ def c_modules():
             have.append(f"{dist} {md.version(dist)}")
         except Exception as exc:  # noqa: BLE001
             miss.append(f"{mod} ({type(exc).__name__})")
-    return (FAIL if miss else OK), ("не хватает: " + ", ".join(miss) + "; " if miss else "") + ", ".join(have)
+    hint = " → выполните Setup.bat (или python -m pip install -r requirements.txt)" if miss else ""
+    return (FAIL if miss else OK), ("не хватает: " + ", ".join(miss) + hint + "; " if miss else "") + ", ".join(have)
 
 
 @check("V05", "pywebview и WebView2")
@@ -123,7 +124,8 @@ def c_webview():
         import webview  # noqa: F401
         ver = md.version("pywebview")
     except Exception as exc:  # noqa: BLE001
-        return WARN, f"pywebview не импортируется ({type(exc).__name__}: {exc}); WebView2={wv2}. Запасной режим: Edge/Chrome --app"
+        return WARN, (f"pywebview не импортируется ({type(exc).__name__}: {exc}); WebView2={wv2}. Запасной режим: Edge/Chrome --app "
+                      "(без перетаскивания файлов). Установка: Setup.bat или python -m pip install -r requirements.txt")
     new = hasattr(webview, "FileDialog")
     detail = f"pywebview {ver}; WebView2={wv2}; API диалогов: {'FileDialog' if new else 'OPEN_DIALOG'}"
     return (OK if (wv2 or sys.platform != "win32") else WARN), detail

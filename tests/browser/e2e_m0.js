@@ -72,6 +72,24 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.click('.modal-foot button.primary');
     await page.waitForSelector('.picked li code');
 
+    // --- перетаскивание: режим браузера/Edge (путей нет) и имитация pywebview (Python присылает пути) ---
+    const dropFile = async () => {
+      const dt = await page.evaluateHandle(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'a.pdf')); return d; });
+      await page.dispatchEvent('.dropzone', 'drop', { dataTransfer: dt });
+    };
+    await dropFile();
+    await page.waitForFunction(() => /pywebview/.test(document.querySelector('.dropzone [role=status]')?.textContent || ''));
+    await page.evaluate(() => { window.pywebview = { api: {} }; });   // «мы внутри pywebview»
+    await dropFile();
+    await page.evaluate(() => window.__doclensDrop(['D:\\Документы\\a.pdf']));
+    await page.waitForFunction(() => [...document.querySelectorAll('.picked li')].some((li) => li.textContent === 'D:\\Документы\\a.pdf'));
+    await dropFile();                                                  // Python путей не прислал → подсказка
+    await page.waitForSelector('.dropzone [role=status]', { timeout: 6000 });
+    await dropFile();
+    await page.evaluate(() => window.__doclensDrop([]));
+    await page.waitForFunction(() => /Выбрать/.test(document.querySelector('.dropzone [role=status]')?.textContent || ''));
+    await page.evaluate(() => { delete window.pywebview; });
+
     // --- язык и тема без перезапуска ---
     await page.evaluate(() => { location.hash = '#/settings'; });
     await page.selectOption('#set-ui\\.language', 'en');
@@ -87,6 +105,47 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     // анимации выключаются
     await page.evaluate(() => fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: { 'ui.animations': false } }) }));
     await page.waitForFunction(() => document.documentElement.dataset.anim === 'off');
+
+    // --- выход: диалог, предупреждение о задачах, вызов pywebview-API, «только окно», «полностью» ---
+    await page.evaluate(() => { location.hash = '#/lab'; });
+    await page.fill('input[type=number] >> nth=0', '40');
+    await page.fill('input[type=number] >> nth=1', '0.2');
+    await page.click('button:has-text("Запустить") >> nth=0');
+    await page.waitForSelector('.task-card .badge.st-running');
+    await page.click('.exit-btn');
+    await page.waitForSelector('.exit-dialog');
+    await page.waitForFunction(() => /Сейчас выполняется 1 задача/.test(document.querySelector('.exit-dialog')?.innerText || ''), null, { timeout: 5000 }).catch(() => { throw new Error('диалог не предупредил о задаче'); });
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.exit-dialog', { state: 'detached' });
+    // × окна pywebview: Python просит показать диалог событием
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('doclens-exit-request')));
+    await page.waitForSelector('.exit-dialog');
+    // внутри pywebview выбор уходит в его API, а не в HTTP
+    await page.evaluate(() => { window.__exit = null; window.pywebview = { api: { exit: async (a) => { window.__exit = a; } } }; });
+    await page.click('.exit-choice >> nth=1');
+    await page.waitForSelector('.exit-screen');
+    assert(await page.evaluate(() => window.__exit) === 'close_window', 'pywebview.api.exit вызван с close_window');
+    assert(/Окно закрыто/.test(await page.locator('.exit-card').innerText()), 'экран «окно закрыто»');
+    await page.evaluate(() => { delete window.pywebview; });
+    await page.reload();
+    await page.waitForSelector('.sidebar');
+    // режим браузера: «только окно» → сервер жив, вкладку закрыть нельзя
+    await page.click('.exit-btn');
+    await page.waitForSelector('.exit-dialog');
+    await page.check('.exit-dialog input[type=checkbox]');
+    await page.click('.exit-choice >> nth=1');
+    await page.waitForSelector('.exit-screen');
+    assert(/вкладку/.test(await page.locator('.exit-card').innerText()), 'в браузере: подсказка закрыть вкладку');
+    const st = await page.evaluate(async () => (await (await fetch('/api/app/state')).json()));
+    assert(st.background === true, 'сервер в фоне');
+    const saved = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).values['app.close_action']);
+    assert(saved === 'background', 'выбор запомнен в настройках: ' + saved);
+    await page.reload();
+    await page.waitForSelector('.sidebar');
+    await page.click('.exit-btn');
+    await page.click('.exit-choice >> nth=0');
+    await page.waitForSelector('.exit-screen');
+    assert(/остановлена/.test(await page.locator('.exit-card').innerText()), 'экран «программа остановлена»');
   } catch (e) {
     fail(e.message);
   }

@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from . import APP_NAME, __version__
-from .api import fs_api, settings_api, system, tasks_api
+from .api import app_api, fs_api, settings_api, system, tasks_api
 from .config import AppConfig
 from .core.db import Database
 from .core.events import EventBus
@@ -21,6 +21,7 @@ from .demo import DemoRuntime
 from .demo import task as demo_task
 from .security import SecurityMiddleware
 from .services import Services
+from .window import WindowControl
 
 
 def _fix_mimetypes() -> None:
@@ -64,10 +65,12 @@ def create_app(cfg: AppConfig) -> FastAPI:
                   docs_url="/api/docs" if cfg.dev else None, redoc_url=None,
                   openapi_url="/api/openapi.json" if cfg.dev else None)
     app.state.request_exit = lambda: None   # подменяет ServerThread
+    app.state.window = WindowControl()
     app.include_router(system.router, prefix="/api")
     app.include_router(settings_api.router, prefix="/api")
     app.include_router(tasks_api.router, prefix="/api")
     app.include_router(fs_api.router, prefix="/api")
+    app.include_router(app_api.router, prefix="/api")
     app.mount("/", StaticFiles(directory=cfg.static_dir, html=True), name="static")
     app.add_middleware(SecurityMiddleware, token=cfg.token)
     return app
