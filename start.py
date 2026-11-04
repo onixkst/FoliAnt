@@ -41,10 +41,11 @@ for _name, _mode in (("stdout", "w"), ("stderr", "w"), ("stdin", "r")):
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from app import APP_NAME, __version__, instance, launcher, platform_win  # noqa: E402
+from app import APP_NAME, __version__, exitguard, instance, launcher, platform_win  # noqa: E402
 from app.config import AppConfig  # noqa: E402
 from app.window import WindowControl  # noqa: E402
 
+HARD_EXIT_S = 25.0          # столько секунд даётся на остановку после запроса выхода, затем процесс завершается принудительно
 REQUIRED_MODULES = ("fastapi", "uvicorn", "httpx", "numpy", "psutil")
 
 
@@ -86,11 +87,11 @@ def fatal(message: str) -> None:
 
 
 def start_exit_watchdog(seconds: float = 20.0, exit_fn=None) -> threading.Timer:
-    """Страховка завершения: если после остановки сервера процесс ещё жив (брошенный поток и т. п.) — завершить его жёстко.
+    """Страховка завершения (запасная, после остановки сервера): если процесс ещё жив — завершить его жёстко.
 
-    Иначе на Windows забытый python.exe остаётся в памяти и держит папку программы.
+    Основной сторож включается раньше — при запросе выхода (`ServerThread.hard_exit_s`, см. app/exitguard.py).
     """
-    timer = threading.Timer(seconds, exit_fn or (lambda: os._exit(0)))
+    timer = threading.Timer(seconds, exit_fn or exitguard.hard_exit)
     timer.daemon = True
     timer.start()
     return timer
@@ -172,12 +173,14 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         server = ServerThread(cfg)
+        server.hard_exit_s = HARD_EXIT_S
         server.start()
     except Exception:  # noqa: BLE001
         log.exception("не удалось запустить сервер")
         fatal("не удалось запустить сервер, подробности в data/logs/start.log")
         return 2
-    platform_win.kill_children_on_exit()      # Windows: воркеры и ollama serve завершаются вместе с программой при любом выходе
+    job = platform_win.kill_children_on_exit()      # Windows: воркеры и ollama serve завершаются вместе с программой при любом выходе
+    log.info("задание «убить потомков при выходе»: %s", "создано" if job else "не создано (потомки завершаются явно при выходе)")
     instance.write(cfg.data_dir, port=server.port, token=cfg.token, instance_id=cfg.instance_id,
                    pid=os.getpid())
     log.info("%s %s: сервер на порту %s (demo=%s)", APP_NAME, __version__, server.port, cfg.demo)
@@ -212,8 +215,17 @@ def main(argv: list[str] | None = None) -> int:
         log.info("остановка по Ctrl+C")
     finally:
         start_exit_watchdog()
+        try:                                       # читаем до остановки сервера: потом база закрыта
+            keep = not server.app.state.svc.settings.get("ollama.stop_on_exit")
+        except Exception:  # noqa: BLE001
+            keep = False
         server.stop()
         instance.remove(cfg.data_dir, cfg.instance_id)
+        try:
+            left = exitguard.terminate_children(keep_ollama=keep)
+            log.info("выход; оставшиеся дочерние процессы завершены: %s", left or "нет")
+        except Exception:  # noqa: BLE001 — завершение не должно падать из-за диагностики
+            log.exception("не удалось завершить дочерние процессы")
     return 0
 
 

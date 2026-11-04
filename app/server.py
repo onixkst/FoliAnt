@@ -7,6 +7,7 @@ import time
 
 import uvicorn
 
+from . import exitguard
 from .config import AppConfig
 from .main import create_app
 
@@ -27,6 +28,7 @@ class ServerThread:
         self.server = uvicorn.Server(config)
         self._thread = threading.Thread(target=self._run, name="uvicorn", daemon=True)
         self.error: BaseException | None = None
+        self.hard_exit_s: float | None = None     # start.py задаёт: сторож принудительного выхода включается при запросе выхода
 
     @property
     def url(self) -> str:
@@ -49,6 +51,9 @@ class ServerThread:
             time.sleep(0.05)
 
     def request_exit(self) -> None:
+        if self.hard_exit_s:
+            svc = getattr(self.app.state, "svc", None)
+            exitguard.arm(self.hard_exit_s, keep_ollama=lambda: bool(svc and not svc.settings.get("ollama.stop_on_exit")))
         self.app.state.window.close()                 # закрыть окно (pywebview / Edge --app), если оно есть
         svc = getattr(self.app.state, "svc", None)
         if svc is not None:

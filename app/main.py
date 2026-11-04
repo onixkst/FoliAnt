@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import mimetypes
 import time
 from collections.abc import Callable
@@ -34,6 +35,18 @@ def _fix_mimetypes() -> None:
     for ext, mime in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".css", "text/css"),
                       (".json", "application/json"), (".svg", "image/svg+xml"), (".wasm", "application/wasm")):
         mimetypes.add_type(mime, ext)
+
+
+async def _step(name: str, coro, timeout: float) -> None:
+    t0 = time.monotonic()
+    try:
+        await asyncio.wait_for(coro, timeout)
+    except asyncio.TimeoutError:
+        logging.getLogger("doclens.exit").error("остановка «%s» не уложилась в %.0f с — пропускаем", name, timeout)
+    except Exception:  # noqa: BLE001
+        logging.getLogger("doclens.exit").exception("остановка «%s» завершилась ошибкой", name)
+    else:
+        logging.getLogger("doclens.exit").info("остановка «%s»: %.1f с", name, time.monotonic() - t0)
 
 
 def create_app(cfg: AppConfig) -> FastAPI:
@@ -70,11 +83,12 @@ def create_app(cfg: AppConfig) -> FastAPI:
         finally:
             watcher.cancel()
             bus.close_all()
-            await tasks.stop()
-            await docling.shutdown()
-            await ollama.shutdown()
+            # каждый шаг ограничен по времени: зависание любого не должно оставить процесс в памяти
+            await _step("tasks", tasks.stop(), 12)
+            await _step("docling", docling.shutdown(), 12)
+            await _step("ollama", ollama.shutdown(), 15)
             if demo is not None:
-                await asyncio.to_thread(demo.stop)
+                await _step("demo", asyncio.to_thread(demo.stop), 10)
             db.close()
 
     app = FastAPI(title=APP_NAME, version=__version__, lifespan=lifespan,

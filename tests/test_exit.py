@@ -383,3 +383,114 @@ def test_desktop_api_has_no_public_non_method_attributes():
     api = desktop.DesktopApi()
     public = [n for n in dir(api) if not n.startswith("_")]
     assert sorted(public) == ["exit", "pick_files", "pick_folder", "ping"]
+
+
+# ------------------------------- надёжное завершение (python.exe не должен оставаться в памяти) -------------------------
+def _in_clean_process(body: str) -> subprocess.CompletedProcess:
+    """`terminate_children` убивает ВСЕХ потомков процесса — в тестовом процессе это снесло бы общие заглушки, поэтому проверяем в отдельном."""
+    code = f"import sys, subprocess, time, os\nsys.path.insert(0, r'{ROOT}')\nfrom app import exitguard\n" + body
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+
+
+def test_terminate_children_kills_stray_child_processes_and_reports_them():
+    r = _in_clean_process(
+        "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        "killed = exitguard.terminate_children(wait_s=2)\n"
+        "assert any(str(child.pid) in k for k in killed), killed\n"
+        "assert child.wait(5) is not None\n"
+        "assert exitguard.terminate_children() == []\n"
+        "print('OK')\n")
+    assert r.returncode == 0 and "OK" in r.stdout, r.stdout + r.stderr
+
+
+def test_terminate_children_can_spare_ollama(tmp_path):
+    if sys.platform.startswith("win"):
+        pytest.skip("имя процесса подменяется только на POSIX")
+    fake = tmp_path / "ollama-fake"
+    fake.symlink_to(sys.executable)
+    r = _in_clean_process(
+        f"keeper = subprocess.Popen([r'{fake}', '-c', 'import time; time.sleep(60)'])\n"
+        "other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        "time.sleep(0.3)\n"
+        "killed = exitguard.terminate_children(keep_ollama=True, wait_s=2)\n"
+        "assert other.wait(5) is not None and keeper.poll() is None, (killed, keeper.poll())\n"
+        "assert any(str(other.pid) in k for k in killed) and not any(str(keeper.pid) in k for k in killed)\n"
+        "keeper.kill()\n"
+        "print('OK')\n")
+    assert r.returncode == 0 and "OK" in r.stdout, r.stdout + r.stderr
+
+
+def test_arm_is_one_shot_and_fires_the_exit_function():
+    from app import exitguard
+    exitguard.disarm()
+    fired = []
+    try:
+        assert exitguard.arm(0.2, lambda: fired.append(1)) is True
+        assert exitguard.arm(0.2, lambda: fired.append(2)) is False   # повторный запрос выхода сторож не дублирует
+        assert wait_for(lambda: fired == [1], 2)
+    finally:
+        exitguard.disarm()
+
+
+def test_request_exit_arms_the_watchdog_immediately_not_after_the_server_stopped(tmp_path, monkeypatch):
+    """Регрессия: сторож раньше включался только после server.join(); если зависала сама остановка — процесс жил вечно."""
+    from app import exitguard
+    from app.server import ServerThread
+    armed = []
+    monkeypatch.setattr(exitguard, "arm", lambda seconds, *a, **k: armed.append(seconds) or True)
+    srv = ServerThread(AppConfig(data_dir=tmp_path / "d", demo=False))
+    srv.hard_exit_s = 7.0
+    srv.start()
+    try:
+        srv.request_exit()
+        assert armed == [7.0]
+    finally:
+        srv.stop()
+
+
+def test_server_thread_without_hard_exit_does_not_arm_the_watchdog(tmp_path, monkeypatch):
+    from app import exitguard
+    from app.server import ServerThread
+    armed = []
+    monkeypatch.setattr(exitguard, "arm", lambda *a, **k: armed.append(1) or True)
+    srv = ServerThread(AppConfig(data_dir=tmp_path / "d", demo=False))
+    srv.start()
+    srv.stop()
+    assert armed == []                                                 # в тестах сторож не должен убивать pytest
+
+
+async def test_shutdown_steps_are_time_limited_and_do_not_block_exit(caplog):
+    import asyncio
+    import logging
+
+    from app.main import _step
+    caplog.set_level(logging.INFO, logger="doclens.exit")
+    async def hang():
+        await asyncio.sleep(60)
+    t0 = time.monotonic()
+    await _step("docling", hang(), 0.2)
+    assert time.monotonic() - t0 < 2 and "не уложилась" in caplog.text
+    async def boom():
+        raise RuntimeError("x")
+    await _step("ollama", boom(), 1)                                   # ошибка шага не мешает остальным
+    assert "завершилась ошибкой" in caplog.text
+
+
+def test_start_py_main_uses_the_exit_guard():
+    src = (ROOT / "start.py").read_text(encoding="utf-8")
+    assert "server.hard_exit_s = HARD_EXIT_S" in src and "exitguard.terminate_children" in src
+
+
+def test_watchdog_decision_about_ollama_is_taken_when_armed_not_when_fired():
+    from app import exitguard
+    exitguard.disarm()
+    calls = []
+
+    def closed_db():
+        calls.append(1)
+        raise RuntimeError("database is closed")                      # такое было бы при вызове в момент срабатывания
+    try:
+        assert exitguard.arm(30, lambda: None, keep_ollama=closed_db) is True
+        assert calls == [1]                                            # прочитано сразу, ошибка не вышла наружу
+    finally:
+        exitguard.disarm()
