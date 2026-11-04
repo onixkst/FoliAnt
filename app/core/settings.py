@@ -11,6 +11,7 @@ from typing import Any
 
 from ..docling import options as DO
 from ..ollama import params as P
+from ..scan import options as SO
 from .db import Database, dumps, loads
 from .events import EventBus
 
@@ -47,6 +48,12 @@ def _kind_overrides(v: Any) -> dict[str, str]:
     if not isinstance(v, dict) or any(k_ not in ("llm", "embedding") for k_ in v.values()):
         raise ValueError("ожидался объект {имя_модели: llm|embedding}")
     return {str(k): val for k, val in v.items()}
+
+
+def _str_list(v: Any, limit: int) -> list[str]:
+    if not isinstance(v, list) or any(not isinstance(x, str) for x in v) or len(v) > limit:
+        raise ValueError("ожидался список строк")
+    return list(v)
 
 
 DEFINITIONS: tuple[SettingDef, ...] = (
@@ -87,6 +94,9 @@ DEFINITIONS: tuple[SettingDef, ...] = (
     SettingDef("quality.median_ratio", "float", 0.2, "tasks", min=0.0, max=1.0),
     SettingDef("docling.worker", "str", "", "paths", hidden=True),
     SettingDef("docling.options", "json", dict(DO.DEFAULTS), "models", hidden=True, validator=DO.validate_options),
+    SettingDef("scan.options", "json", dict(SO.DEFAULTS), "models", hidden=True, validator=SO.validate),
+    SettingDef("search.targets", "json", [], "files", hidden=True, validator=lambda v: _str_list(v, 20000)),
+    SettingDef("search.mode", "enum", "scan", "files", options=("scan", "rag", "hybrid"), hidden=True),
 )
 BY_KEY = {d.key: d for d in DEFINITIONS}
 

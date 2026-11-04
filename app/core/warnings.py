@@ -48,6 +48,15 @@ CATALOG: dict[str, WarnDef] = {
     "DOCLING_OPTION_IGNORED": WarnDef("info", "M2"),
     "DOCLING_FILE_FAILED": WarnDef("warn", "M2"),
     "DEMO_NOTICE": WarnDef("warn", "M0"),
+    # M3: полный скан
+    "ANSWER_CUT": WarnDef("warn", "M3"),
+    "EMPTY_ANSWERS": WarnDef("warn", "M3"),
+    "CITATIONS_UNVERIFIED": WarnDef("warn", "M3"),
+    "FINAL_TWO_STAGE": WarnDef("info", "M3"),
+    "FINDINGS_CLIPPED": WarnDef("warn", "M3"),
+    "SCAN_FILE_CHANGED": WarnDef("warn", "M3"),
+    "SCAN_BAD_UTF8": WarnDef("warn", "M3"),
+    "SCAN_FINAL_FAILED": WarnDef("error", "M3"),
 }
 LEVEL_ORDER = {"error": 0, "warn": 1, "info": 2}
 

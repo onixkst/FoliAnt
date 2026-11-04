@@ -79,4 +79,63 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_docs_src ON docs(src_path);
     """,
+    # --- M3: полный скан -----------------------------------------------------
+    """
+    CREATE TABLE scan_docs (
+        task_id   TEXT NOT NULL,
+        doc_idx   INTEGER NOT NULL,
+        md_path   TEXT NOT NULL,
+        name      TEXT NOT NULL,
+        chars     INTEGER NOT NULL,
+        cpt       REAL NOT NULL,
+        win_chars INTEGER NOT NULL,
+        windows   INTEGER NOT NULL,
+        PRIMARY KEY (task_id, doc_idx)
+    );
+    CREATE TABLE scan_windows (
+        task_id       TEXT NOT NULL,
+        doc_idx       INTEGER NOT NULL,
+        idx           INTEGER NOT NULL,
+        sub           INTEGER NOT NULL DEFAULT 0,
+        start         INTEGER NOT NULL,
+        end           INTEGER NOT NULL,
+        status        TEXT NOT NULL,
+        prompt_tokens INTEGER,
+        eval_tokens   INTEGER,
+        seconds       REAL,
+        truncated     INTEGER NOT NULL DEFAULT 0,
+        error         TEXT,
+        PRIMARY KEY (task_id, doc_idx, idx, sub)
+    );
+    CREATE TABLE findings (
+        id        INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id   TEXT NOT NULL,
+        doc_idx   INTEGER NOT NULL,
+        idx       INTEGER NOT NULL,
+        sub       INTEGER NOT NULL DEFAULT 0,
+        doc       TEXT NOT NULL,
+        md_path   TEXT NOT NULL,
+        page_lo   INTEGER,
+        page_hi   INTEGER,
+        where_txt TEXT NOT NULL DEFAULT '',
+        text      TEXT NOT NULL,
+        quotes_json TEXT NOT NULL DEFAULT '[]',
+        q_ok      INTEGER NOT NULL DEFAULT 0,
+        q_near    INTEGER NOT NULL DEFAULT 0,
+        q_bad     INTEGER NOT NULL DEFAULT 0,
+        model     TEXT,
+        created   REAL
+    );
+    CREATE INDEX idx_findings_task ON findings(task_id, doc_idx, idx, sub);
+    CREATE TABLE scan_results (
+        task_id    TEXT PRIMARY KEY,
+        question   TEXT NOT NULL,
+        mode       TEXT NOT NULL DEFAULT 'scan',
+        llm        TEXT,
+        final_text TEXT NOT NULL DEFAULT '',
+        final_json TEXT NOT NULL DEFAULT '{}',
+        stat_json  TEXT NOT NULL DEFAULT '{}',
+        created    REAL
+    );
+    """,
 ]

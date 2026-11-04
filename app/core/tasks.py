@@ -40,6 +40,15 @@ class TaskError(Exception):
         self.code = code
 
 
+class TaskInterrupted(Exception):
+    """Задача не может идти дальше по внешней причине (например, остановилась Ollama), но её можно продолжить:
+    состояние `interrupted`, контрольные точки сохранены (кнопка «Продолжить»)."""
+
+    def __init__(self, code: str, message: str = ""):
+        super().__init__(message or code)
+        self.code = code
+
+
 @dataclass(frozen=True)
 class TaskKind:
     kind: str
@@ -126,6 +135,10 @@ class TaskContext:
     @property
     def params(self) -> dict:
         return self._rt.params
+
+    @property
+    def parent_id(self) -> str | None:
+        return self._rt.parent_id
 
     @property
     def resume(self) -> bool:
@@ -379,6 +392,9 @@ class TaskManager:
             await rt.kind.runner(ctx)
             if rt.cancel_requested:
                 final = CANCELED
+        except TaskInterrupted as exc:
+            final, error = INTERRUPTED, f"code:{exc.code}"
+            self._log(rt, "error", f"interrupted: {exc}")
         except asyncio.CancelledError:
             if rt.shutting_down or self._stopping:
                 final, error = INTERRUPTED, "code:app_closed"
