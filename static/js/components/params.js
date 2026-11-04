@@ -36,7 +36,7 @@ function ParamInput({ def, value, onChange }) {
       onInput=${(e) => { const v = e.target.value; onChange(v === '' ? null : Number(v)); }} />`;
 }
 
-export function ParamsPanel({ onChanged }) {
+export function ParamsPanel({ onChanged, onPreset }) {
   const params = useStore((s) => s.settings['model.params']);
   const advanced = useStore((s) => s.settings['ui.show_advanced']);
   const spec = useStore((s) => s.paramsSpec);
@@ -54,6 +54,7 @@ export function ParamsPanel({ onChanged }) {
     const next = { ...params, ...spec.presets[name].params };
     saveParams(next, 0);
     onChanged && onChanged(next);
+    onPreset && onPreset(name, spec.presets[name]);
   };
   const defs = spec.defs.filter((d) => advanced || !d.advanced);
   return html`<div class="params">

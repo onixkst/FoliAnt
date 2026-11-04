@@ -59,7 +59,8 @@ def test_security_headers_everywhere(client):
         assert r.headers["x-content-type-options"] == "nosniff"
     assert "no-store" in client.get("/api/system/info").headers["cache-control"]
     csp = client.get("/").headers["content-security-policy"]
-    assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
+    assert "unsafe-inline" not in csp and "'unsafe-eval'" not in csp
+    assert "script-src 'self' 'wasm-unsafe-eval'" in csp                 # только WebAssembly (pdf.js), не обычный eval
     assert "http://" not in csp and "https://" not in csp          # никаких внешних источников
 
 

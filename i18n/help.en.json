@@ -407,5 +407,153 @@
     "less": "—",
     "recommend": "Pick the root folder the script converted the documents from.",
     "when": "If a source is not found or the name is ambiguous, page links stay textual."
+  },
+  "search_mode": {
+    "title": "Search mode",
+    "what": "How the answer is found: “Full scan” reads every window of every selected document, “RAG” picks similar fragments by embeddings, “Hybrid” reads only windows around suspicious places.",
+    "more": "Full scan is the most reliable: nothing is skipped, but it is the slowest (time grows with the document volume).",
+    "less": "RAG and Hybrid are faster but may miss a needed fragment if it was not selected. They arrive in the next stage.",
+    "recommend": "Full scan for a precise answer over a small set; Hybrid for large archives (after M4).",
+    "when": "Choose full scan when you must be sure all the text was taken into account."
+  },
+  "search_scope": {
+    "title": "Search scope",
+    "what": "Which documents the model reads: converted documents ticked in the list, plus folders (recursively) and single .md files added manually.",
+    "more": "More documents mean more windows and a longer search; the window count and time estimate are in the summary.",
+    "less": "Fewer documents are faster, but the answer may ignore a relevant file.",
+    "recommend": "Tick only documents that may contain the answer. “Whole work folder” takes everything in the Docling output folder.",
+    "when": "A folder with ready .md files from earlier runs works too: add it with “Folder with .md”."
+  },
+  "scan_window_size": {
+    "title": "Window size",
+    "what": "How much document text the model reads in one request. A document is cut into windows, each processed separately.",
+    "more": "Fewer requests and faster, but the window must fit num_ctx together with prompts and the answer, otherwise Ollama silently truncates the text.",
+    "less": "Safer for weak models and short contexts, but more requests, and a thought may be split at a window boundary (overlap helps).",
+    "recommend": "For num_ctx 8192 — about 10000 characters (≈ 3000 tokens). The accurate preset uses 6000.",
+    "recommend_8gb": "On 8 GB num_ctx is usually 8192: a window of 6000–10000 characters.",
+    "recommend_12gb": "On 12 GB you can raise num_ctx to 16384 and the window to 20000 characters.",
+    "when": "If the summary or result warns about truncation, shrink the window or raise num_ctx."
+  },
+  "scan_window_unit": {
+    "title": "Window unit",
+    "what": "The window size can be set in characters (as in the original script) or in tokens.",
+    "more": "In tokens the size follows the model's real context: the program calibrates characters per token from the first request.",
+    "less": "In characters everything is predictable and reproducible, but the token count depends on language and model.",
+    "recommend": "Characters by default. Tokens are handy when you tune the window to num_ctx.",
+    "when": "For mixed-language documents or code, characters per token vary — choose tokens then."
+  },
+  "scan_overlap": {
+    "title": "Window overlap",
+    "what": "How much text from the end of a window is repeated at the start of the next one.",
+    "more": "Less chance of losing a thought at a boundary, but more repeated work and duplicate findings.",
+    "less": "Faster, but a needed fragment may be cut in two.",
+    "recommend": "1500 characters for a 10000 window; 500 for the fast preset.",
+    "when": "If answers are often cut at page/window boundaries, increase the overlap."
+  },
+  "scan_parallel": {
+    "title": "Parallel requests",
+    "what": "How many windows are processed at the same time.",
+    "more": "Speeds things up only if Ollama runs with OLLAMA_NUM_PARALLEL above 1; the KV cache grows proportionally and may not fit in VRAM.",
+    "less": "One request at a time is the safest option for 8 GB.",
+    "recommend": "1. Increase only after changing OLLAMA_NUM_PARALLEL on the Models page.",
+    "recommend_8gb": "On 8 GB keep 1.",
+    "recommend_12gb": "On 12 GB you can try 2 with OLLAMA_NUM_PARALLEL=2 and a small num_ctx.",
+    "when": "If the GPU idles between requests and there is VRAM to spare, try 2."
+  },
+  "scan_final_mode": {
+    "title": "Final step mode",
+    "what": "What to do after reading the windows: build one overall answer, a separate answer per file, or show findings only without a final step.",
+    "more": "The overall and per-file answers need extra model requests.",
+    "less": "“Findings only” is the fastest; the full list of findings is always available.",
+    "recommend": "Overall answer. If there are very many findings the program folds them in steps and tells you so.",
+    "when": "“Per file” is for comparing documents with one another."
+  },
+  "scan_final_num_predict": {
+    "title": "Tokens in the final answer",
+    "what": "Maximum length of the final answer (and of intermediate summaries) in tokens.",
+    "more": "More detail, but less room for excerpts in the final request context — a multi-step final answer becomes likelier.",
+    "less": "A shorter answer and more room for excerpts.",
+    "recommend": "2000.",
+    "when": "If the final answer stops mid-sentence, increase it."
+  },
+  "scan_answer_lang": {
+    "title": "Answer language",
+    "what": "Documents come in different languages, the question in yours. This adds an instruction to the prompt about the language of the answer.",
+    "more": "Quotes are always given verbatim in the original language; only the rest of the text changes.",
+    "less": "“Do not specify” keeps the prompt exactly as in the original script; the model answers as it sees fit.",
+    "recommend": "“As the question”.",
+    "when": "If answers come in the wrong language, choose the language explicitly."
+  },
+  "scan_first": {
+    "title": "Stop at the first finding",
+    "what": "In each file reading stops after the first window with an answer.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Turn on when you only need to know whether the file has an answer.",
+    "when": "For completeness (every place where the topic is mentioned) keep it off."
+  },
+  "scan_citations": {
+    "title": "Quote verification",
+    "what": "Quotes in «» and \"\" from the model's answer are checked against the window text: ✔ found, ◐ near (fuzzy match), ✖ not found (possibly invented).",
+    "more": "A stricter “near” threshold gives fewer ◐ and more ✖.",
+    "less": "Turning it off saves a fraction of a second per window but removes protection from invented quotes.",
+    "recommend": "On, threshold 0.90.",
+    "when": "Findings with ✖ are highlighted; hide them with the filter or check them against the source."
+  },
+  "scan_citations_threshold": {
+    "title": "“Near” threshold for quotes",
+    "what": "How close to the window text a quote must be to count as ◐ “near” rather than ✖.",
+    "more": "A higher threshold is stricter.",
+    "less": "A lower threshold lets more quotes count as “near”.",
+    "recommend": "0.90.",
+    "when": "If the model often rephrases quotes slightly, lower it to 0.85."
+  },
+  "scan_none_words": {
+    "title": "“Nothing found” words",
+    "what": "An answer counts as empty if it equals such a word (after trimming spaces and punctuation) or starts with it, is shorter than 40 characters and has no digits or quotes.",
+    "more": "—",
+    "less": "—",
+    "recommend": "НЕТ — as in the default prompt.",
+    "when": "If you changed the prompt to make the model answer with another word, enter it here."
+  },
+  "scan_glob": {
+    "title": "File mask",
+    "what": "Which files to take from the selected folders, for example *.md.",
+    "more": "—",
+    "less": "—",
+    "recommend": "*.md.",
+    "when": "To narrow the search, e.g. manual_*.md."
+  },
+  "scan_recursive": {
+    "title": "Folders recursively",
+    "what": "Also take files from subfolders of a selected folder.",
+    "more": "—",
+    "less": "—",
+    "recommend": "On.",
+    "when": "Turn off if subfolders hold unrelated files."
+  },
+  "scan_no_think": {
+    "title": "/no_think",
+    "what": "Appends ` /no_think` to the system prompt — a hint for Qwen3-family models not to “think” before answering.",
+    "more": "—",
+    "less": "—",
+    "recommend": "On (as in the original script). The model parameter think is off too.",
+    "when": "For models outside the Qwen3 family the suffix is harmless."
+  },
+  "scan_prompts": {
+    "title": "Prompt templates",
+    "what": "The texts sent to the model can be changed: window search, final answer, per-file summary and the language instruction.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Keep the defaults while results are fine. An edited template is marked; “Reset to default” restores the original.",
+    "when": "Placeholders: {question}, {doc}, {n}, {total}, {text}, {joined}, {lang_instruction}. The word НЕТ in the system prompt is tied to the “Nothing found words” setting."
+  },
+  "results_view": {
+    "title": "Results view",
+    "what": "Feed — findings as a list; Table — columns with sorting, grouping and copying; With links — like the feed, but [file, p.] references open the source at the right page.",
+    "more": "—",
+    "less": "—",
+    "recommend": "With links.",
+    "when": "For pasting into Excel the table is handy: select rows and copy."
   }
 }

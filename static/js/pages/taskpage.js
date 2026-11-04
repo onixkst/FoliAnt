@@ -4,6 +4,7 @@ import { t } from '../i18n.js';
 import { get } from '../api.js';
 import { Icon } from '../icons.js';
 import { TaskCard } from '../components/taskcard.js';
+import { ScanResults } from '../components/results.js';
 
 export function TaskPage({ id }) {
   const task = useStore((s) => s.tasks[id]);
@@ -12,5 +13,5 @@ export function TaskPage({ id }) {
     if (!state.tasks[id]) get(`/tasks/${id}`).then((r) => setState({ tasks: { ...state.tasks, [id]: r.task } })).catch(() => {});
   }, [id]);
   return html`<header class="page-header"><a class="btn small" href="#/history"><${Icon} name="left" size=${14} /> ${t('nav.history')}</a></header>
-    ${task ? html`<${TaskCard} id=${id} />` : html`<p class="muted">${t('task.not_found')}</p>`}`;
+    ${task ? html`<${TaskCard} id=${id} />${task.kind === 'search.scan' ? html`<${ScanResults} id=${id} />` : null}` : html`<p class="muted">${t('task.not_found')}</p>`}`;
 }

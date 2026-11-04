@@ -6,8 +6,9 @@ from urllib.parse import parse_qs
 
 from .config import COOKIE_NAME, TOKEN_HEADER
 
-# default-src 'self' + blob:/data: для просмотрщика PDF (M3 расширит script-src для wasm при необходимости)
-CSP = ("default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; "
+# default-src 'self' + blob:/data: для просмотрщика PDF; 'wasm-unsafe-eval' нужен pdf.js для декодеров JPEG2000/JBIG2/ICC (только WebAssembly,
+# обычный eval по-прежнему запрещён)
+CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; "
        "frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 PUBLIC_PATHS = frozenset({"/api/ping"})
 DENIED_HTML = (

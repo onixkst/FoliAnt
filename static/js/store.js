@@ -9,6 +9,7 @@ export const state = {
   logs: {},                // id -> [записи журнала]
   streams: {},             // id -> хвост потока ответа модели
   items: {},               // id -> [результаты шагов]
+  scan: {},                // id задачи поиска -> результат (находки, итог, документы)
   toasts: [],
   ollama: { state: 'unknown' },
   connected: false,

@@ -7,7 +7,7 @@ import { Sidebar } from './components/sidebar.js';
 import { Toasts } from './components/toasts.js';
 import { HelpPanel } from './components/help.js';
 import { PickerHost } from './components/filepicker.js';
-import { SearchPage } from './pages/placeholders.js';
+import { SearchPage } from './pages/search.js';
 import { DoclingPage } from './pages/docling.js';
 import { ModelsPage } from './pages/models.js';
 import { HistoryPage } from './pages/history.js';

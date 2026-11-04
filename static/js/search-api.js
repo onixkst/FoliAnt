@@ -1,0 +1,54 @@
+// Данные и действия раздела «Поиск» (полный скан, этап M3).
+import { state, setState, toast } from './store.js';
+import { get, post, put } from './api.js';
+
+export async function loadSearchOptions() {
+  const o = await get('/search/options');
+  setState({ searchOpts: o });
+  return o;
+}
+
+export async function loadScanResult(id) {
+  const r = await get(`/search/${id}/result`);
+  setState({ scan: { ...state.scan, [id]: r } });
+  return r;
+}
+
+// Находка пришла по SSE во время работы: добавляем, если результат уже загружен (дубликаты по id отбрасываем)
+export function appendFinding(id, item) {
+  const cur = state.scan[id];
+  if (!cur || cur.findings.some((f) => f.id === item.id)) return;
+  const { kind, ...f } = item;
+  setState({ scan: { ...state.scan, [id]: { ...cur, findings: [...cur.findings, f] } } });
+}
+
+let optTimer = null;
+// Параметры скана: мгновенно в интерфейсе, на сервер — с задержкой
+export function saveScanOptions(next, delay = 450) {
+  setState({ settings: { ...state.settings, 'scan.options': next } });
+  clearTimeout(optTimer);
+  optTimer = setTimeout(() => put('/settings', { values: { 'scan.options': next } })
+    .catch((e) => toast('error', 'toast.setting_failed', { reason: e.detail?.message || e.message })), delay);
+}
+
+export function saveTargets(targets) {
+  setState({ settings: { ...state.settings, 'search.targets': targets } });
+  put('/settings', { values: { 'search.targets': targets } }).catch(() => {});
+}
+
+export async function retryScan(id, kind, shrink) {
+  try {
+    const r = await post(`/search/${id}/retry`, { kind, shrink: shrink || 0.5 });
+    location.hash = `#/task/${r.task.id}`;
+    return r.task;
+  } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); return null; }
+}
+
+// Ссылка вида [файл, стр. 5] или [файл, стр. 5-7] в тексте ответа
+const PG = String.fromCharCode(0x441, 0x442, 0x440);   // слово страницы в ссылках [файл, стр. N]: формат данных, не текст интерфейса
+export const REF_RE = new RegExp(`\\[([^\\[\\]\\n]{1,200}?),\\s*${PG}\\.\\s*(\\d+)(?:\\s*[-\u2013]\\s*(\\d+))?\\]`, 'g');
+
+export function sourceOf(result, name) {
+  if (!result) return null;
+  return result.docs.find((d) => d.name === name) || result.docs.find((d) => name && (d.name.toLowerCase() === name.toLowerCase())) || null;
+}

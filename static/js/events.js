@@ -1,6 +1,7 @@
 // Обработка событий сервера (SSE) → хранилище.
 import { state, setState, patchTask, toast } from './store.js';
 import { t } from './i18n.js';
+import { appendFinding } from './search-api.js';
 
 const ACTIVE = new Set(['queued', 'running', 'paused', 'cancelling']);
 const LOG_CAP = 2000;
@@ -86,6 +87,7 @@ export function handleEvent(type, d) {
       break;
     case 'task.item':
       setState({ items: addTo(state.items, d.id, [d.item], 500) });
+      if (d.item && d.item.kind === 'finding') appendFinding(d.id, d.item);
       break;
     case 'task.stream': {
       const cur = d.reset ? '' : (state.streams[d.id] || '');

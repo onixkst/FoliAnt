@@ -99,6 +99,7 @@ def test_dynamic_key_families_exist():
     from app.docling.options import OPTION_DEFS
     from app.ollama.params import PARAM_DEFS
     from app.ollama import params as P
+    from app.scan import options as SO, prompts as PR
     families = {
         "state.{}": sorted(FINAL_STATES | ACTIVE_STATES) + ["pausing"],
         "toast.task.{}": sorted(FINAL_STATES),
@@ -113,9 +114,9 @@ def test_dynamic_key_families_exist():
         "unitname.{}": ["windows", "pages", "files", "chunks"],
         "stage.demo.{}": ["read", "window", "model", "found"],
         "error.{}": ["app_closed", "cancelled_externally", "fs_not_found", "fs_not_dir", "fs_denied", "fs_empty_path",
-                     "fs_error", "error"],
+                     "fs_error", "error", "ollama_down"],
         "size.{}": ["b", "kb", "mb", "gb", "tb"],
-        "counter.{}": ["found"],
+        "counter.{}": ["found", "truncated", "quotes_ok", "quotes_near", "quotes_bad"],
         "models.state.{}": ["connected", "down", "not_found", "unknown"],
         "models.env.source.{}": ["process", "user", "machine"],
         "models.gpu.state.{}": ["ok", "not_found", "failed"],
@@ -137,6 +138,19 @@ def test_dynamic_key_families_exist():
         "docopt.{}": [d.key for d in OPTION_DEFS],
         "stage.docling.{}": ["prepare", "convert", "save"],
         "fix.open_page.{}": ["models", "settings"],
+        "scan.opt.{}": list(SO.SPEC),
+        "scan.final_mode.{}": list(SO.FINAL_MODES),
+        "scan.lang.{}": list(SO.LANGS),
+        "scan.prompt.{}": list(PR.PROMPT_KEYS),
+        "scan.unit.{}": list(SO.UNITS),
+        "search.mode.{}": ["scan", "rag", "hybrid"],
+        "search.blocked.{}": ["no_files", "no_question"],
+        "res.cite.{}": ["ok", "near", "bad"],
+        "res.col.{}": ["doc", "pages", "finding", "cites", "model"],
+        "res.view.{}": list(SO.VIEWS),
+        "stage.scan.{}": ["prepare", "scan", "window", "final"],
+        "viewer.fb_{}": ["missing", "notpdf", "failed"],
+        "task.{}": ["search_scan"],
     }
     missing = [pattern.format(v) for pattern, values in families.items() for v in values
                if pattern.format(v) not in ru or pattern.format(v) not in en]
@@ -165,7 +179,8 @@ def test_dynamic_key_families_exist():
     for hk in ("preset", "advanced", "vram_estimate", "manual_vram", "kind", "docling_check", "docling_models", "docling_offline",
                "quality_report", "bind_sources", "do_ocr", "ocr_engine", "ocr_langs", "force_full_page_ocr", "accelerator", "tables",
                "formulas_code", "pictures", "images_scale", "output_formats", "doc_timeout", "name_template", "portion_pages",
-               "skip_existing", "on_error", "unload_ollama", "recursive"):
+               "skip_existing", "on_error", "unload_ollama", "recursive", "search_mode", "search_scope", "results_view",
+               *(f"scan_{k}" for k in SO.SPEC if k not in ("hide_unverified", "max_windows", "answer_lang_custom")), "scan_prompts"):
         assert hk in helps, hk
     for unit in ("windows", "pages", "files", "chunks", "items"):
         assert f"unit.{unit}.other" in ru and f"unit.{unit}.other" in en
@@ -188,8 +203,8 @@ def test_no_external_urls_in_static():
     for p in STATIC.rglob("*"):
         if not p.is_file() or p.suffix not in {".js", ".html", ".css", ".mjs", ".svg", ".json"}:
             continue
-        if "licenses" in p.parts:
-            continue
+        if "licenses" in p.parts or p.relative_to(STATIC).parts[:2] == ("vendor", "pdfjs"):
+            continue            # pdf.js: в коде есть адреса пространств имён XML и текст лицензии; запросов наружу CSP не допускает
         text = p.read_text(encoding="utf-8", errors="replace")
         for m in re.finditer(r"https?://[^\s\"'`)<>]+", text):
             url = m.group(0)
