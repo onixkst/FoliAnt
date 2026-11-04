@@ -32,6 +32,12 @@ for _s in (sys.stdout, sys.stderr):
         except Exception:  # noqa: BLE001
             pass
 
+# pythonw.exe (запуск без консоли) оставляет sys.stdout/stderr/stdin равными None — библиотеки (uvicorn, tqdm, …)
+# обращаются к ним без проверок и падают. Подставляем пустые потоки.
+for _name, _mode in (("stdout", "w"), ("stderr", "w"), ("stdin", "r")):
+    if getattr(sys, _name) is None:
+        setattr(sys, _name, open(os.devnull, _mode, encoding="utf-8"))
+
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 

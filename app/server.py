@@ -20,7 +20,9 @@ class ServerThread:
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1 if cfg.port else 0)
         self._sock.bind((cfg.host, cfg.port))   # cfg.host всегда 127.0.0.1
         self.port = self._sock.getsockname()[1]
-        config = uvicorn.Config(self.app, log_level="warning", access_log=False, lifespan="on",
+        # log_config=None: логи настраивает start.py; штатная конфигурация uvicorn обращается к sys.stdout.isatty(),
+        # а у pythonw.exe (запуск без консоли) стандартных потоков нет
+        config = uvicorn.Config(self.app, log_config=None, log_level="warning", access_log=False, lifespan="on",
                                 loop="asyncio", timeout_graceful_shutdown=3)
         self.server = uvicorn.Server(config)
         self._thread = threading.Thread(target=self._run, name="uvicorn", daemon=True)

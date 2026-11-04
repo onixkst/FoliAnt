@@ -315,3 +315,24 @@ def test_process_really_exits_even_with_a_stray_non_daemon_thread(tmp_path):
     assert r.returncode == 0 and time.time() - t0 < 10
     src = (ROOT / "start.py").read_text(encoding="utf-8")
     assert "os._exit(code)" in src and "start_exit_watchdog()" in src       # start.py именно так и завершается
+
+
+def test_server_starts_without_any_standard_streams_like_pythonw(tmp_path):
+    """Регрессия с ПК: у pythonw.exe нет sys.stdout/stderr/stdin (None), а uvicorn вызывал sys.stdout.isatty() и сервер не стартовал."""
+    data = tmp_path / "d"
+    code = ("import sys, runpy\n"
+            "sys.stdout = sys.stderr = sys.stdin = None\n"
+            f"sys.argv = [r'{ROOT / 'start.py'}', '--demo', '--no-window', '--data-dir', r'{data}', '--idle-exit', '3']\n"
+            f"runpy.run_path(r'{ROOT / 'start.py'}', run_name='__main__')\n")
+    proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        assert wait_for(lambda: (data / "instance.json").exists(), 20), proc.poll()
+        info = json.loads((data / "instance.json").read_text(encoding="utf-8"))
+        r = urllib.request.urlopen(f"http://127.0.0.1:{info['port']}/api/ping", timeout=5)
+        assert json.load(r)["app"] == "doclens"
+        assert proc.wait(timeout=25) == 0                                  # и штатно завершается по простою
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    log = (data / "logs" / "start.log").read_text(encoding="utf-8")
+    assert "ERROR" not in log and "Traceback" not in log
