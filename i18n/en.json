@@ -4,6 +4,7 @@
   "about.lic.component": "Component",
   "about.lic.files": "License texts are in: {files}.",
   "about.lic.license": "License",
+  "about.lic.show_text": "Show the full license texts",
   "about.lic.version": "Version",
   "about.licenses": "Third-party licenses",
   "about.python": "Python / platform",

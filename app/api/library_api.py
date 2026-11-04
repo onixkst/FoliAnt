@@ -271,6 +271,16 @@ LICENSES = [
 
 
 @router.get("/system/licenses")
-async def licenses():
+async def licenses(request: Request):
     return {"components": [{"name": n, "version": v, "license": lic} for n, v, lic in LICENSES],
-            "files": ["static/vendor/pdfjs/LICENSE", "static/vendor/licenses/"]}
+            "files": ["THIRD_PARTY_LICENSES.txt", "static/vendor/pdfjs/LICENSE", "static/vendor/licenses/"],
+            "text_available": (svc(request).cfg.root / "THIRD_PARTY_LICENSES.txt").is_file()}
+
+
+@router.get("/system/licenses/text")
+async def licenses_text(request: Request):
+    """Полные тексты лицензий (файл собирает tools/gen_licenses.py при сборке комплекта)."""
+    path = svc(request).cfg.root / "THIRD_PARTY_LICENSES.txt"
+    if not path.is_file():
+        raise err(404, "no_file", "THIRD_PARTY_LICENSES.txt")
+    return {"text": await asyncio.to_thread(path.read_text, "utf-8")}

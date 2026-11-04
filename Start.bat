@@ -42,7 +42,7 @@ for %%A in (%*) do (
 )
 
 if "%VISIBLE%"=="1" (
-  %PY% start.py %*
+  %PY% -X utf8 start.py %*
   set "RC=%ERRORLEVEL%"
   if not "%RC%"=="0" (
     echo.
@@ -53,5 +53,5 @@ if "%VISIBLE%"=="1" (
 )
 
 rem --- normal mode: detached, no console. Errors are shown in a message box and written to data\logs\start.log ---
-start "" %PYW% start.py %*
+start "" %PYW% -X utf8 start.py %*
 exit /b 0

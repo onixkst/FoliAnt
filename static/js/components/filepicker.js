@@ -40,18 +40,21 @@ function PickerDialog({ opts, resolve }) {
   const [hidden, setHidden] = useState(false);
   const [allFiles, setAllFiles] = useState(false);
   const dialog = useRef(null);
+  const seq = useRef(0);       // номер последнего запроса листинга: запоздавший ответ не должен затирать более новый переход
 
   const close = (result) => { setState({ picker: null }); resolve(result); };
 
   const load = async (p) => {
+    const my = ++seq.current;
     setError(null);
     try {
       const q = new URLSearchParams({ path: p, show_hidden: hidden, dirs_only: mode === 'folder' });
       if (exts.length && !allFiles) q.set('exts', exts.join(','));
       const r = await get(`/fs/list?${q}`);
+      if (my !== seq.current) return;
       setListing(r); setPath(r.path); setInput(r.path); setSelected([]);
     } catch (e) {
-      setError(e.code || 'error');
+      if (my === seq.current) setError(e.code || 'error');
     }
   };
 
@@ -59,7 +62,7 @@ function PickerDialog({ opts, resolve }) {
     get('/fs/roots').then((r) => {
       setRoots(r);
       const start = opts.start || (r.recent.find((x) => x.kind === 'folder')?.path) || r.places[0]?.path || r.drives[0]?.path;
-      if (start) load(start);
+      if (start && seq.current === 0) load(start);       // пользователь успел перейти сам — стартовую папку не открываем
     });
     dialog.current?.focus();
   }, []);

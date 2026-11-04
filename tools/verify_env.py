@@ -252,6 +252,57 @@ def c_server():
                 proc.kill()
 
 
+@check("V13", "Офлайн-аудит: сервер слушает только 127.0.0.1 и никуда не подключается (демо-режим)")
+def c_offline_audit():
+    """Запускает программу, выполняет типичные запросы и смотрит через psutil сокеты процесса и его потомков (п. 14 ТЗ)."""
+    import ipaddress
+
+    import psutil
+    tmp = Path(tempfile.mkdtemp(prefix="doclens-audit-"))
+    proc = subprocess.Popen([sys.executable, str(ROOT / "start.py"), "--demo", "--no-window", "--data-dir", str(tmp / "данные"),
+                             "--idle-exit", "6"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+    try:
+        url = proc.stdout.readline().strip()
+        if not url.startswith("http://127.0.0.1:"):
+            return FAIL, f"нет адреса на stdout; stderr={proc.stderr.read()[:300]!r}"
+        base, token = url.split("/?token=")
+        h = {"X-DocLens-Token": token}
+        for path in ("/api/system/info", "/api/ollama/status", "/api/models", "/api/docling/status", "/api/search/options", "/api/diagnostics/report",
+                     "/api/system/licenses", "/api/profiles/suggest", "/api/system/memory"):
+            try:
+                http(f"{base}{path}", headers=h, timeout=30)
+            except Exception:  # noqa: BLE001 — важны сокеты, а не успех каждого запроса
+                pass
+        time.sleep(0.5)
+        ps = psutil.Process(proc.pid)
+        procs = [ps] + ps.children(recursive=True)
+        outbound, listening = [], []
+        for p in procs:
+            try:
+                conns = p.net_connections(kind="inet")
+            except (psutil.Error, AttributeError):
+                conns = []
+            for c in conns:
+                if c.status == psutil.CONN_LISTEN:
+                    listening.append(f"{c.laddr.ip}:{c.laddr.port}")
+                elif c.raddr and not ipaddress.ip_address(c.raddr.ip).is_loopback:
+                    outbound.append(f"{p.name()}→{c.raddr.ip}:{c.raddr.port}")
+        bad = [a for a in listening if not a.startswith(("127.", "::1"))]
+        detail = f"слушает: {sorted(set(listening)) or '—'}; исходящих соединений: {len(outbound)}"
+        if bad:
+            return FAIL, detail + f"; ПРОБЛЕМА: слушает не только loopback: {bad}"
+        if outbound:
+            return FAIL, detail + f"; ПРОБЛЕМА: {sorted(set(outbound))[:5]}"
+        return OK, detail
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
 # ------------------------------------- Ollama ----------------------------------------
 SAMPLES_DIR: Path | None = None     # куда сохранять «сырые» ответы Ollama/nvidia-smi (--dump-samples)
 
@@ -567,6 +618,7 @@ def main(argv: list[str] | None = None) -> int:
         fn()
     if not a.skip_server:
         c_server()
+        c_offline_audit()
     if not a.skip_ollama:
         check_ollama(a.ollama_url)
         if a.scan_check is not None:

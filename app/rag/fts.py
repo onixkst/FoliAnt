@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 try:
     import snowballstemmer
@@ -32,6 +33,7 @@ def norm(word: str) -> str:
     return word.lower().replace("ё", "е")
 
 
+@lru_cache(maxsize=300_000)
 def stem(word: str) -> str:
     """Основа слова; слова с цифрами и короткие — без изменений."""
     w = norm(word)

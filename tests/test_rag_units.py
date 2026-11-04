@@ -47,8 +47,14 @@ def test_query_builder_phrases_symbols_and_modes():
 def test_query_without_stemmer_falls_back_to_prefix(monkeypatch):
     monkeypatch.setattr(fts, "_RU", None)
     monkeypatch.setattr(fts, "_EN", None)
-    q = fts.build_query("напряжение REG_0x1F")
-    assert q.match == '"напряжение" * OR "reg 0x1f"'
+    fts.stem.cache_clear()                                  # кэш основ слов хранит результаты со стеммером
+    try:
+        q = fts.build_query("напряжение REG_0x1F")
+        assert q.match == '"напряжение" * OR "reg 0x1f"'
+    finally:
+        monkeypatch.undo()
+        fts.stem.cache_clear()
+    assert fts.stem("напряжением") == fts.stem("напряжение")
 
 
 def test_options_validation_and_model_hints():

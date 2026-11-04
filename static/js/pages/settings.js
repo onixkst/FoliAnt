@@ -47,12 +47,15 @@ function Control({ def, value, locked }) {
 
 function LicensesCard() {
   const [lic, setLic] = useState(null);
+  const [text, setText] = useState(null);
   useEffect(() => { get('/system/licenses').then(setLic).catch(() => {}); }, []);
   if (!lic) return null;
   return html`<details class="adv-details"><summary>${t('about.licenses')}</summary>
     <table class="table"><thead><tr><th>${t('about.lic.component')}</th><th>${t('about.lic.version')}</th><th>${t('about.lic.license')}</th></tr></thead>
     <tbody>${lic.components.map((c) => html`<tr key=${c.name}><td>${c.name}</td><td>${c.version}</td><td>${c.license}</td></tr>`)}</tbody></table>
-    <p class="muted small-text">${t('about.lic.files', { files: lic.files.join(', ') })}</p></details>`;
+    <p class="muted small-text">${t('about.lic.files', { files: lic.files.join(', ') })}</p>
+    ${lic.text_available ? html`<button type="button" class="btn small" onClick=${() => get('/system/licenses/text').then((r) => setText(r.text)).catch(() => {})}>${t('about.lic.show_text')}</button>` : null}
+    ${text ? html`<pre class="mono-box tall" tabindex="0">${text}</pre>` : null}</details>`;
 }
 
 export function SettingsPage() {

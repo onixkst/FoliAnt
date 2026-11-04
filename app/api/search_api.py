@@ -21,7 +21,7 @@ from ..rag import options as RO, search_tasks as rag_tasks
 from ..rag.hybrid import select_spans
 from ..rag.status import index_status, index_warnings
 from ..rag.store import IndexStore
-from ..scan import compare as CMP, engine, options as SO, prompts as PR, windows as W
+from ..scan import compare as CMP, engine, options as SO, windows as W
 from ..scan.store import ScanStore
 from .deps import err, svc
 from .ollama_api import CheckBody, check_warnings

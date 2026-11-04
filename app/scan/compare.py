@@ -5,12 +5,10 @@
 """
 from __future__ import annotations
 
-import asyncio
 import random
 import time
 from typing import Any
 
-from ..core.db import loads
 from ..core.tasks import TaskContext, TaskKind
 from ..ollama.client import OllamaError
 from . import citations
@@ -18,7 +16,7 @@ from .engine import ScanError, ScanRun
 from .store import ScanStore
 
 KIND = "search.compare"
-from .compare_options import CompareOptionError, DEFAULTS, SAMPLE_MODES, SPEC, spec, validate  # noqa: F401
+from .compare_options import CompareOptionError, DEFAULTS, SAMPLE_MODES, SPEC, spec, validate  # noqa: F401  (публичный интерфейс модуля)
 
 
 def choose_sample(candidates: list[tuple[int, int]], mode: str, n: int, seed: int) -> list[tuple[int, int]]:

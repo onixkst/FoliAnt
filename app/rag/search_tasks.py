@@ -3,9 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import time
-from pathlib import Path
-from typing import Any
 
 from ..core.tasks import TaskContext, TaskInterrupted, TaskKind
 from ..ollama import params as P

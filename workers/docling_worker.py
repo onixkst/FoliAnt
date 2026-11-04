@@ -141,7 +141,6 @@ def build_pipeline_options(opts: dict[str, Any], artifacts_path: str | None) -> 
     if opts.get("do_tables", True) and hasattr(po, "TableFormerMode"):
         try:
             mode = getattr(po.TableFormerMode, str(opts.get("table_mode", "accurate")).upper())
-            tso = getattr(po.PdfPipelineOptions, "model_fields", {}).get("table_structure_options")
             tcls = getattr(po, "TableStructureOptions", None)
             if tcls is not None:
                 setf("table_structure_options", tcls(mode=mode), "table_mode")

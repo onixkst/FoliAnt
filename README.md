@@ -1,37 +1,117 @@
 # DocLens
 
-Локальная офлайн-программа для Windows: конвертация документов в Markdown через Docling и поиск по ним локальной моделью Ollama
-(полный скан, RAG, гибрид). Полное ТЗ — `TZ.md`; архитектурные решения — `DECISIONS.md`.
+**RU.** Локальная офлайн-программа для Windows: конвертирует документы в Markdown через Docling и ищет по ним локальной моделью Ollama
+(полный скан, RAG, гибрид, точные слова). Работает без интернета и без прав администратора; содержимое документов не покидает ПК.
+Полное ТЗ — `TZ.md`; архитектурные решения — `DECISIONS.md`; приёмка — `ACCEPTANCE.md`; проверка на ПК — `VERIFY_ON_PC.md`.
 
-*A local, offline Windows app: convert documents to Markdown with Docling and search them with a local Ollama model (full scan, RAG, hybrid). Spec: `TZ.md`; decisions: `DECISIONS.md`.*
+**EN.** A local, offline Windows app: converts documents to Markdown with Docling and searches them with a local Ollama model
+(full scan, RAG, hybrid, exact words). No internet and no administrator rights needed; document contents never leave the PC.
+Spec: `TZ.md`; decisions: `DECISIONS.md`; acceptance: `ACCEPTANCE.md`; on-PC checks: `VERIFY_ON_PC.md`.
 
-**Статус / Status:** этапы **M0** (каркас), **M1** (модели), **M2** (Docling), **M3** (полный скан) и **M4** (индекс, RAG, гибрид, точные слова) **M5** (сравнение двух моделей) и **M6** (история, экспорт, шаблоны, профили, диагностика). Работают: сервер, движок задач (очередь, пауза, отмена, продолжение, ETA), интерфейс (RU/EN, темы), выбор файлов, демо-режим; раздел «Модели»: подключение и запуск Ollama, список LLM/эмбеддинг-моделей, «Загружено сейчас», видеокарта, параметры запуска с пресетами и справкой, оценка VRAM, предупреждения. Раздел «Docling»: чек-лист установки, список файлов, конвертация порциями страниц с прогрессом и паузой, отчёт качества, переделка страниц с принудительным OCR, привязка исходников. Раздел «Поиск»: **полный скан** (порт `scan_all.py` с улучшениями — окна в символах/токенах, проверка цитат, продолжение, иерархический итог), результаты в трёх видах и встроенный просмотрщик PDF (pdf.js, подсветка цитат). Индекс (чанки, эмбеддинги, ключевой поиск FTS5): режимы **RAG**, **Гибрид** (модель читает только окна вокруг отобранных мест; «Расширить до полного скана») и **Точные слова** (мгновенно, без модели). **Сравнение двух моделей** на одних и тех же окнах (по очереди, с выгрузкой между прогонами): метрики, согласие по окнам, итоги рядом, «Использовать ответ как итог». **История** с фильтрами, повтором и очисткой; **экспорт** результатов в Markdown и Excel; **шаблоны вопросов**; **профили настроек** (экспорт/импорт `.json`, без путей); **отчёт об окружении** для диагностики.
+Версия / version: **1.0.0**. Python 3.11+ (проверено на 3.12 и 3.13).
 
-## Запуск / Run
+---
 
+## Русский
+
+### Возможности
+| Раздел | Что делает |
+|---|---|
+| **Поиск** | Вопрос по документам в четырёх режимах: **полный скан** (модель читает каждое окно; порт `scan_all.py` с окнами в символах/токенах, проверкой цитат ✔/◐/✖, продолжением, иерархическим итогом), **RAG** (отбор фрагментов по эмбеддингам + ключевой поиск), **гибрид** (модель читает только окна вокруг отобранных мест) и **точные слова** (мгновенно, без модели). Результаты — лента, таблица, лента со ссылками `[файл, стр.]`; встроенный просмотрщик PDF (pdf.js) с подсветкой цитат. **Сравнение двух моделей** на одних и тех же окнах. Шаблоны вопросов. |
+| **Docling** | Чек-лист установки, конвертация папок и файлов порциями страниц (прогресс, ETA, пауза, продолжение), отчёт качества и переделка страниц с принудительным OCR, привязка исходников. |
+| **Модели** | Подключение и запуск Ollama, LLM и эмбеддинг-модели, видеокарта и оценка VRAM, параметры с пресетами и справкой «?», карточка «Память». |
+| **История** | Все запуски: фильтры, «Повторить» с теми же настройками, «Продолжить», очистка, экспорт результатов в Markdown и Excel. |
+| **Настройки** | Язык, тема, пути, **профили настроек** (экспорт/импорт `.json`), диагностика («Скопировать отчёт об окружении»), лицензии. |
+
+Любая долгая работа — задача: прогресс и оценка времени (ETA), пауза, отмена, продолжение после закрытия программы, журнал.
+У каждого параметра есть «?» с объяснением и рекомендациями для 8 и 12 ГБ видеопамяти.
+
+### Быстрый старт
+1. **Готовый комплект** (рекомендуется): распакуйте `DocLens-portable`, запустите `Start.bat`. Python, библиотеки и pywebview уже внутри.
+   Сборка комплекта — раздел «Переносимый комплект» ниже.
+2. **Из исходников:** установите Python 3.11+, запустите `Setup.bat` (один раз, нужен интернет), затем `Start.bat`.
+3. **Без Ollama и Docling** (знакомство): `Start.bat --demo` — заглушки, данные в `data\demo`.
+
+Docling (отдельное окружение) и Ollama с моделями в комплект **не входят**: программа лишь проверяет их наличие. Для типичной настройки:
+в «Docling» укажите `python.exe` окружения Docling и папку моделей; в «Модели» нажмите «Запустить» (или запустите Ollama сами) и выберите LLM
+и (для RAG/гибрида) эмбеддинг-модель, лучше многоязычную (`bge-m3`, `qwen3-embedding`).
+
+### Команды
 ```bat
-Setup.bat           :: один раз: установка библиотек (нужен интернет), включая pywebview для окна приложения
-Start.bat --demo
-Start.bat --quit    :: остановить уже запущенную программу
+Start.bat                 :: запуск без окна консоли
+Start.bat --console       :: с консолью (отладка)
+Start.bat --quit          :: остановить уже запущенную программу
+Start.bat --demo          :: демо-режим с заглушками
+Start.bat --window auto|pywebview|app|browser   :: способ показа окна
+Start.bat --no-window     :: только сервер (печатает адрес)
+python tools\verify_env.py --docling-python <python.exe Docling> --scan-check <модель>   :: проверка окружения (пришлите data\verify_report.txt)
 ```
+Закрытие окна — диалог «закрыть полностью» / «только окно, работать в фоне». Журнал запуска: `data\logs\start.log`.
+Окно: pywebview/WebView2 → Edge/Chrome в режиме приложения → браузер по умолчанию (всё автоматически).
 
-`--demo` поднимает заглушки Ollama и Docling (моделей и GPU не нужно); данные демо лежат в `data\demo`. Без `--demo` программа работает с реальной Ollama (адрес в настройках).
-`Start.bat` запускает программу **без окна консоли** (его нельзя закрыть случайно); с консолью — `Start.bat --console`. Закрытие окна: диалог «закрыть полностью» / «только окно, работать в фоне» (вернуть окно: повторный `Start.bat`; выйти: кнопка «Выход» или `Start.bat --quit`).
-Параметры: `--window auto|pywebview|app|browser`, `--no-window`, `--idle-exit N`, `--port N`, `--data-dir PATH`.
+### Если что-то не работает
+| Симптом | Что делать |
+|---|---|
+| «Python not found» | Установите Python 3.11+ (галочка «Add to PATH») или используйте переносимый комплект. |
+| Окно не открылось | Откройте адрес из `data\logs\start.log`; проверьте `Start.bat --console`. |
+| «Ollama: не найдена / не запущена» | Раздел «Модели» → «Запустить», либо укажите `ollama.exe` в «Настройках». |
+| Docling не найден | «Docling» → укажите `python.exe` окружения Docling; чек-лист покажет, чего не хватает. |
+| Поиск «усёк» текст / предупреждение об усечении | Уменьшите окно или увеличьте `num_ctx` (предупреждение с кнопкой исправления). |
+| Видеопамять занята после работы | «Модели» → «Память» → «Освободить всё». |
+| Процесс не завершился | `Start.bat --quit`; в `data\logs\start.log` видно, какой шаг остановки завис. |
+| Нужна помощь | «Настройки» → «Диагностика» → «Скопировать отчёт об окружении» (без содержимого документов). |
 
-Проверка окружения (пришлите `data\verify_report.txt`): `python tools\verify_env.py --docling-python <python.exe Docling>` — подробности в `VERIFY_ON_PC.md`.
+### Переносимый комплект
+```bash
+python tools/build_portable.py --zip          # на ПК с интернетом (подойдёт и Linux) → dist/DocLens-portable(.zip)
+python tools/build_portable.py --verify dist/DocLens-portable --smoke    # на Windows: проверка комплекта и импортов
+```
+Скрипт скачивает встроенный Python и Windows-колёса зависимостей, распаковывает их в `python/Lib/site-packages` (pip на целевом ПК не нужен),
+копирует программу, собирает лицензии и манифест с хешами. Комплект переносится на офлайн-ПК как папка/zip; данные лежат в `data\` рядом.
 
-## Разработка / Development
+### Безопасность и офлайн
+Сервер слушает только `127.0.0.1` и требует токен сессии; CSP `default-src 'self'` (+ WebAssembly для pdf.js); нет CDN и внешних шрифтов;
+Docling запускается с `HF_HUB_OFFLINE=1`; файлы пользователя только читаются (Markdown пишется в папку вывода). Проверки: тесты на уровне сокетов
+(`tests/test_offline.py`) и `verify_env` (V13).
 
+### Разработка
 ```bash
 python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
-python -m pytest                                    # все тесты (браузерные пропускаются без Node/Playwright)
+python -m pytest                                    # ~580 тестов; браузерные пропускаются без Node/Playwright
 python start.py --demo --no-window                  # сервер + адрес со входным токеном
 python tools/check_wheels.py --python 3.12          # есть ли Windows-колёса у зависимостей
-python tools/gen_testdata.py                        # пересоздать tests/data
 ```
+Каталоги: `app/` — сервер (`core/` задачи, ETA, БД, настройки; `api/` HTTP; `scan/` скан и сравнение; `rag/` индекс и поиск; `ollama/`; `docling/`), `static/` —
+фронтенд без сборки (`vendor/` — Preact+htm и pdf.js с лицензиями), `i18n/` — словари RU/EN и справка, `workers/` — воркер Docling, `tools/` — заглушки и утилиты,
+`tests/` — тесты и данные, `reference/` — исходные скрипты `convert_folder.py` и `scan_all.py`, `reports/` — отчёты по этапам M0–M7.
 
-Каталоги: `app/` — сервер (`core/` — задачи, ETA, БД, настройки; `api/` — HTTP; `demo/` — демо-режим), `static/` — фронтенд без сборки
-(`vendor/` — Preact+htm с лицензиями), `i18n/` — словари RU/EN и справка, `tools/` — заглушки и утилиты, `tests/` — тесты и данные,
-`reference/` — исходные скрипты `convert_folder.py` и `scan_all.py`.
+---
+
+## English
+
+### Features
+**Search** — four modes: *full scan* (the model reads every window; a port of `scan_all.py` with window sizes in characters/tokens, quote verification ✔/◐/✖,
+resume, hierarchical final answer), *RAG* (embedding retrieval + keyword search), *hybrid* (the model reads only windows around selected places) and
+*exact words* (instant, no model). Results as a feed, a table or a feed with clickable `[file, p.]` links that open the PDF at the right page (pdf.js) with
+highlighted quotes. *Model comparison* on the same windows; question templates. **Docling** — setup checklist, page-portion conversion with progress/ETA/pause/resume,
+quality report, forced-OCR page redo. **Models** — Ollama connection, VRAM estimate, parameters with “?” help, memory card. **History** — filters, repeat with the same
+settings, resume, clearing, export to Markdown/Excel. **Settings** — language, theme, paths, settings profiles (`.json` export/import), diagnostics report, licenses.
+
+### Quick start
+1. **Portable bundle** (recommended): unpack `DocLens-portable`, run `Start.bat` (Python and libraries are inside; build it with `tools/build_portable.py`).
+2. **From source:** install Python 3.11+, run `Setup.bat` once (internet needed), then `Start.bat`.
+3. **Try without Ollama/Docling:** `Start.bat --demo` (stubs; data in `data\demo`).
+
+Docling (its own environment) and Ollama with models are **not** bundled; the app only checks them. Set the Docling `python.exe` and models folder on the Docling page,
+start Ollama on the Models page and pick an LLM and (for RAG/hybrid) a multilingual embedding model (`bge-m3`, `qwen3-embedding`).
+
+### Troubleshooting
+See the Russian table above; the log is `data\logs\start.log`; “Settings → Diagnostics → Copy the environment report” produces a report without document contents.
+
+### Offline & security
+Loopback only (`127.0.0.1`) with a session token; strict CSP; no CDN or external fonts; Docling runs with `HF_HUB_OFFLINE=1`; user files are read-only.
+Checked by socket-level tests (`tests/test_offline.py`) and `verify_env` V13.
+
+### Development
+`pip install -r requirements-dev.txt && python -m pytest` (≈580 tests); `python start.py --demo --no-window`; `python tools/build_portable.py --zip` builds the bundle.

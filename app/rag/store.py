@@ -1,7 +1,6 @@
 """Хранилище индекса: документы, чанки с эмбеддингами (BLOB float32), FTS5 по основам слов (п. 2 и 8.3 ТЗ)."""
 from __future__ import annotations
 
-import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
