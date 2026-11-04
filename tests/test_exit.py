@@ -68,43 +68,43 @@ def api_env(monkeypatch, tmp_path):
     api = desktop.DesktopApi(control, on_quit=lambda: quits.append(1), close_action=lambda: setting["v"])
     assert desktop.run_webview("http://x", "t", tmp_path / "w", api=api) is True
     assert control.can_close is False                            # start() вернулся = окно закрыто → control отсоединён
-    api.bind(wv, wv.window)                                      # дальше имитируем «окно открыто»
+    api._bind(wv, wv.window)                                      # дальше имитируем «окно открыто»
     return types.SimpleNamespace(wv=wv, api=api, control=control, quits=quits, setting=setting)
 
 
 def test_run_webview_wires_events_and_control(api_env):
     w = api_env.wv.window
-    assert api_env.api.on_closing in w.events.closing.items and api_env.api.on_loaded in w.events.loaded.items
+    assert api_env.api._on_closing in w.events.closing.items and api_env.api._on_loaded in w.events.loaded.items
     assert api_env.control.mode == "pywebview"
 
 
 def test_closing_ask_cancels_and_asks_page(api_env):
-    assert api_env.api.on_closing() is False                      # × → закрытие отменено
+    assert api_env.api._on_closing() is False                      # × → закрытие отменено
     assert wait_for(lambda: any("doclens-exit-request" in s for s in api_env.wv.calls["evaluated"]))
     assert api_env.control.choice is None
 
 
 def test_second_click_on_x_while_dialog_open_closes_window_only(api_env):
-    assert api_env.api.on_closing() is False
-    assert api_env.api.on_closing() is True
+    assert api_env.api._on_closing() is False
+    assert api_env.api._on_closing() is True
     assert api_env.control.choice == "background" and api_env.control.background is True
 
 
 def test_closing_with_remembered_choices(api_env):
     api_env.setting["v"] = "quit"
-    assert api_env.api.on_closing() is True
+    assert api_env.api._on_closing() is True
     assert api_env.control.choice == "quit" and wait_for(lambda: api_env.quits == [1])
 
 
 def test_closing_background_setting(api_env):
     api_env.setting["v"] = "background"
-    assert api_env.api.on_closing() is True and api_env.control.choice == "background" and api_env.quits == []
+    assert api_env.api._on_closing() is True and api_env.control.choice == "background" and api_env.quits == []
 
 
 def test_exit_quit_and_close_window_from_js(api_env):
     assert api_env.api.exit("close_window") is True
     assert api_env.control.choice == "background" and wait_for(lambda: api_env.wv.calls["destroyed"] == 1)
-    assert api_env.api.on_closing() is True                       # destroy() → повторный × пропускается без диалога
+    assert api_env.api._on_closing() is True                       # destroy() → повторный × пропускается без диалога
     api_env.control.choice = None
     assert api_env.api.exit("quit") is True and wait_for(lambda: api_env.quits == [1])
     assert api_env.api.exit("nonsense") is False
@@ -112,18 +112,18 @@ def test_exit_quit_and_close_window_from_js(api_env):
 
 def test_drop_handler_registered_once_with_prevent_default(api_env):
     drop = api_env.wv.window.dom.document.events.drop
-    api_env.api.on_loaded()
-    api_env.api.on_loaded()                                       # loaded может сработать ещё раз
+    api_env.api._on_loaded()
+    api_env.api._on_loaded()                                       # loaded может сработать ещё раз
     assert len(drop.items) == 1
     h = drop.items[0]
-    assert h.callback == api_env.api.on_drop and h.prevent_default is True
+    assert h.callback == api_env.api._on_drop and h.prevent_default is True
 
 
 def test_drop_forwards_full_paths_to_page(api_env):
     event = {"type": "drop", "dataTransfer": {"files": [
         {"name": "файл.pdf", "pywebviewFullPath": r"D:\Документы\файл.pdf"},
         {"name": "x.md", "pywebviewFullPath": r"D:\x.md"}, {"name": "no-path"}]}}
-    api_env.api.on_drop(event)
+    api_env.api._on_drop(event)
     script = api_env.wv.calls["evaluated"][-1]
     assert script.startswith("window.__doclensDrop && window.__doclensDrop(")
     payload = json.loads(script[script.index("(", 30) + 1:-1])
@@ -131,7 +131,7 @@ def test_drop_forwards_full_paths_to_page(api_env):
 
 
 def test_drop_without_paths_reports_empty_list(api_env):
-    api_env.api.on_drop({"type": "drop", "dataTransfer": {"files": [{"name": "a"}]}})
+    api_env.api._on_drop({"type": "drop", "dataTransfer": {"files": [{"name": "a"}]}})
     assert api_env.wv.calls["evaluated"][-1].endswith("([])")
 
 
@@ -141,7 +141,7 @@ def test_old_pywebview_without_dom_api_does_not_break_window(monkeypatch, tmp_pa
     monkeypatch.setitem(sys.modules, "webview.dom", None)         # импорт DOMEventHandler падает
     api = desktop.DesktopApi()
     assert desktop.run_webview("http://x", "t", tmp_path / "w", api=api) is True
-    api.on_loaded()                                               # не бросает
+    api._on_loaded()                                               # не бросает
     assert api._drop_registered is False
 
 
@@ -336,3 +336,50 @@ def test_server_starts_without_any_standard_streams_like_pythonw(tmp_path):
             proc.kill()
     log = (data / "logs" / "start.log").read_text(encoding="utf-8")
     assert "ERROR" not in log and "Traceback" not in log
+
+
+def pywebview_exposed_functions(obj, base="", seen=None, out=None):
+    """Точная копия правила обхода из pywebview (webview/util.py, inject_pywebview.get_functions, 6.2.1):
+    пропускает имена с `_`, рекурсивно заходит в любой публичный нефункциональный атрибут, у которого есть `__module__`."""
+    import inspect
+    seen = [] if seen is None else seen
+    out = {} if out is None else out
+    if id(obj) in seen:
+        return out
+    seen.append(id(obj))
+    for name in dir(obj):
+        if name.startswith("_"):
+            continue
+        attr = getattr(obj, name)
+        full = f"{base}.{name}" if base else name
+        if inspect.ismethod(attr) or inspect.isfunction(attr):
+            out[full] = inspect.getfullargspec(attr).args[1:]
+        elif inspect.isclass(attr) or (not callable(attr) and hasattr(attr, "__module__")):
+            pywebview_exposed_functions(attr, full, seen, out)
+    return out
+
+
+def test_js_api_exposes_only_intended_methods_and_never_walks_the_window(api_env):
+    """Регрессия с ПК: окно висело 15–20 с («Not Responding»), потому что pywebview обходил публичные атрибуты DesktopApi,
+    а среди них был объект окна (граф WinForms/.NET). Теперь публичны только методы для JS."""
+    touched = []
+
+    class Tripwire:
+        """Любое обращение к атрибутам «окна» при обходе — это и есть та самая медленная прогулка по .NET-объектам."""
+        def __getattribute__(self, name):
+            touched.append(name)
+            raise AssertionError(f"pywebview обошёл объект окна: {name}")
+
+    api = api_env.api
+    api._window = Tripwire()
+    api._webview = Tripwire()
+    exposed = pywebview_exposed_functions(api)
+    assert touched == []
+    assert set(exposed) == {"ping", "pick_files", "pick_folder", "exit"}, exposed
+    assert exposed["exit"] == ["action"] and exposed["pick_files"] == ["exts", "multiple"]
+
+
+def test_desktop_api_has_no_public_non_method_attributes():
+    api = desktop.DesktopApi()
+    public = [n for n in dir(api) if not n.startswith("_")]
+    assert sorted(public) == ["exit", "pick_files", "pick_folder", "ping"]

@@ -194,7 +194,7 @@ def test_pick_folder_cancelled_returns_none(monkeypatch):
         def create_file_dialog(self, *a, **k):
             return None
 
-    api.bind(wv, W())
+    api._bind(wv, W())
     assert api.pick_folder() is None and api.pick_files() == []
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import statistics
+import time
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from .worker_manager import DoclingWorker, WorkerError, WorkerPool
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_WORKER = ROOT / "workers" / "docling_worker.py"
+PYTHON_CACHE_S = 60.0
 
 
 class DoclingService:
@@ -26,12 +28,22 @@ class DoclingService:
         self.capabilities: dict[str, Any] | None = None
         self.last_check: dict[str, Any] | None = None
         self.ollama: Any = None
+        self._python_cache: tuple[str, float, tuple[str | None, str]] | None = None
         self._caps_file = data_dir / "docling_caps.json"
         self._load_caps()
 
     # --- настройки и пути -------------------------------------------------------
     def python(self) -> tuple[str | None, str]:
-        return interpreter.find_python(str(self.settings.get("docling.python") or ""))
+        """Интерпретатор Docling. Автопоиск запускает процессы Python (десятые доли секунды каждый), поэтому результат кэшируется."""
+        configured = str(self.settings.get("docling.python") or "")
+        now = time.monotonic()
+        cached = self._python_cache
+        if cached and cached[0] == configured and now - cached[1] < PYTHON_CACHE_S:
+            return cached[2]
+        found = interpreter.find_python(configured)
+        if found[0] is not None or configured:        # «не найден» при автопоиске не кэшируем: пользователь мог только что установить
+            self._python_cache = (configured, now, found)
+        return found
 
     def worker_path(self) -> str:
         return str(self.settings.get("docling.worker") or DEFAULT_WORKER)

@@ -314,3 +314,23 @@ def test_rules_files_and_disk():
     big = [{"name": "x", "state": "new", "size": 100 * 1024 ** 3, "selected": True}]
     assert codes(rules.check_convert(ctx(files=big, free_bytes=10 * 1024 ** 3))) == ["DISK_LOW"]       # диска не хватит на результат
     assert rules.free_disk(str(Path("/definitely/not/there/x"))) is not None                          # поднимается до существующей папки
+
+
+def test_python_autodetect_is_cached_and_not_found_is_not(tmp_path, monkeypatch):
+    from app.core.db import Database
+    from app.core.settings import SettingsStore
+    from app.docling import service as svc_mod
+    calls = []
+
+    def fake_find(configured=""):
+        calls.append(configured)
+        return ("/py", "auto") if len(calls) > 1 else (None, "missing")
+
+    monkeypatch.setattr(svc_mod.interpreter, "find_python", fake_find)
+    db = Database(tmp_path / "x.db")
+    s = svc_mod.DoclingService(SettingsStore(db), db, tmp_path)
+    assert s.python() == (None, "missing") and s.python() == ("/py", "auto")     # «не найден» не кэшируется (мог быть только что установлен)
+    assert s.python() == ("/py", "auto") and len(calls) == 2                      # а найденный — кэшируется
+    s.settings.set_many({"docling.python": "/other"})
+    s.python()
+    assert len(calls) == 3                                                         # смена настройки сбрасывает кэш

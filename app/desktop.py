@@ -26,25 +26,31 @@ ASK_REPEAT_S = 8.0     # повторный щелчок по × за это в�
 
 
 class DesktopApi:
-    """Методы доступны фронтенду как `window.pywebview.api.<имя>()`."""
+    """Методы доступны фронтенду как `window.pywebview.api.<имя>()`.
+
+    ВАЖНО: pywebview при каждой загрузке страницы обходит ВСЕ публичные атрибуты этого объекта (без `_` в начале)
+    рекурсивно. Публичный атрибут с объектом окна тянет за собой граф WinForms/.NET — обход занимал 15–20 секунд в потоке
+    окна («DocLens (Not Responding)»). Поэтому всё служебное здесь приватное, а публичны только методы для JS:
+    ping, pick_files, pick_folder, exit (проверяется тестом).
+    """
 
     def __init__(self, control: WindowControl | None = None, on_quit: Callable[[], None] | None = None,
                  close_action: Callable[[], str] | None = None) -> None:
-        self.window: Any = None
+        self._window: Any = None
         self._webview: Any = None
-        self.control = control or WindowControl()
-        self.on_quit = on_quit or (lambda: None)
-        self.get_close_action = close_action or (lambda: "ask")
+        self._control = control or WindowControl()
+        self._on_quit = on_quit or (lambda: None)
+        self._get_close_action = close_action or (lambda: "ask")
         self._asked_at = -1e9
         self._drop_registered = False
 
-    def bind(self, webview_module: Any, window: Any) -> None:
+    def _bind(self, webview_module: Any, window: Any) -> None:
         self._webview = webview_module
-        self.window = window
-        self.control.attach("pywebview", close=self._destroy, ask=self._ask_in_page)
+        self._window = window
+        self._control.attach("pywebview", close=self._destroy, ask=self._ask_in_page)
 
     def _destroy(self) -> None:
-        self.window.destroy()
+        self._window.destroy()
 
     # --- диалоги выбора файлов ----------------------------------------------
     def _dialog_type(self, name: str) -> Any:
@@ -63,72 +69,72 @@ class DesktopApi:
         if exts:
             patterns = ";".join(f"*.{e.lstrip('.')}" for e in exts)
             file_types = (f"Files ({patterns})",)
-        res = self.window.create_file_dialog(self._dialog_type("OPEN"), allow_multiple=multiple,
+        res = self._window.create_file_dialog(self._dialog_type("OPEN"), allow_multiple=multiple,
                                              file_types=file_types)
         return [str(p) for p in (res or [])]
 
     def pick_folder(self) -> str | None:
-        res = self.window.create_file_dialog(self._dialog_type("FOLDER"))
+        res = self._window.create_file_dialog(self._dialog_type("FOLDER"))
         return str(res[0]) if res else None
 
     # --- выход ----------------------------------------------------------------
     def exit(self, action: str) -> bool:
         """JS: `exit('quit')` — остановить программу; `exit('close_window')` — закрыть окно, программа работает в фоне."""
         if action == "quit":
-            self.control.choice = "quit"
-            threading.Thread(target=self.on_quit, daemon=True).start()
+            self._control.choice = "quit"
+            threading.Thread(target=self._on_quit, daemon=True).start()
         elif action == "close_window":
-            self.control.choice = "background"
-            self.control.background = True
+            self._control.choice = "background"
+            self._control.background = True
             self._destroy_later()
         else:
             return False
         return True
 
     def _destroy_later(self) -> None:
-        threading.Thread(target=self.control.close, daemon=True).start()
+        threading.Thread(target=self._control.close, daemon=True).start()
 
-    def on_closing(self) -> bool:
+    def _on_closing(self) -> bool:
         """Нажат × окна. False — отменить закрытие (будет показан диалог в странице)."""
-        if self.control.choice in ("quit", "background"):
+        if self._control.choice in ("quit", "background"):
             return True
-        action = self.get_close_action()
+        action = self._get_close_action()
         if action == "ask":
             now = time.monotonic()
             if now - self._asked_at < ASK_REPEAT_S:      # диалог уже показан, а пользователь жмёт × снова
-                self.control.choice = "background"
-                self.control.background = True
+                self._control.choice = "background"
+                self._control.background = True
                 return True
             self._asked_at = now
-            threading.Thread(target=self.control.ask, daemon=True).start()   # не из потока GUI: иначе взаимная блокировка
+            threading.Thread(target=self._control.ask, daemon=True).start()   # не из потока GUI: иначе взаимная блокировка
             return False
         if action == "quit":
-            self.control.choice = "quit"
-            threading.Thread(target=self.on_quit, daemon=True).start()
+            self._control.choice = "quit"
+            threading.Thread(target=self._on_quit, daemon=True).start()
         else:
-            self.control.choice = "background"
-            self.control.background = True
+            self._control.choice = "background"
+            self._control.background = True
         return True
 
     def _ask_in_page(self) -> None:
-        self.window.evaluate_js("window.dispatchEvent(new CustomEvent('doclens-exit-request'))")
+        self._window.evaluate_js("window.dispatchEvent(new CustomEvent('doclens-exit-request'))")
 
     # --- перетаскивание файлов ---------------------------------------------------
-    def on_loaded(self) -> None:
+    def _on_loaded(self) -> None:
         """Страница загружена: подписаться на drop на уровне документа (один раз)."""
         if self._drop_registered:
             return
         try:
             from webview.dom import DOMEventHandler  # type: ignore[import-not-found]
-            self.window.dom.document.events.drop += DOMEventHandler(self.on_drop, True, False)
+            self._window.dom.document.events.drop += DOMEventHandler(self._on_drop, True, False)
             self._drop_registered = True
         except Exception:  # noqa: BLE001 — старая версия без DOM API: перетаскивание недоступно, остаются кнопки
             log.warning("pywebview: DOM drop API недоступен, перетаскивание файлов отключено", exc_info=True)
 
-    def on_drop(self, event: dict[str, Any]) -> None:
+    def _on_drop(self, event: dict[str, Any]) -> None:
         files = ((event.get("dataTransfer") or {}).get("files")) or []
         paths = [f["pywebviewFullPath"] for f in files if f.get("pywebviewFullPath")]
-        self.window.evaluate_js(f"window.__doclensDrop && window.__doclensDrop({json.dumps(paths)})")
+        self._window.evaluate_js(f"window.__doclensDrop && window.__doclensDrop({json.dumps(paths)})")
 
 
 def run_webview(url: str, title: str, storage_path: Path, *, width: int = 1280, height: int = 800,
@@ -146,14 +152,14 @@ def run_webview(url: str, title: str, storage_path: Path, *, width: int = 1280, 
     api = api or DesktopApi(control, on_quit, close_action)
     try:
         window = webview.create_window(title, url, js_api=api, width=width, height=height, min_size=min_size)
-        api.bind(webview, window)
-        window.events.closing += api.on_closing
-        window.events.loaded += api.on_loaded
+        api._bind(webview, window)
+        window.events.closing += api._on_closing
+        window.events.loaded += api._on_loaded
         storage_path.mkdir(parents=True, exist_ok=True)
         wanted = {"debug": debug, "private_mode": False, "storage_path": str(storage_path)}
         accepted = set(inspect.signature(webview.start).parameters)
         webview.start(**{k: v for k, v in wanted.items() if k in accepted})
-        api.control.detach()
+        api._control.detach()
         return True
     except Exception:  # noqa: BLE001
         log.exception("не удалось запустить окно pywebview")

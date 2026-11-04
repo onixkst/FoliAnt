@@ -25,7 +25,7 @@ def _worker_err(exc: WorkerError):
 
 @router.get("/status")
 async def status(request: Request):
-    return svc(request).docling.status()
+    return await asyncio.to_thread(svc(request).docling.status)      # автопоиск интерпретатора не должен блокировать сервер
 
 
 @router.get("/options")
@@ -99,7 +99,7 @@ async def warnings(request: Request, body: PreCheckBody):
         opts = options.validate_options(body.options if body.options is not None else s.settings.get("docling.options"))
     except options.OptionError as exc:
         raise err(422, exc.code, str(exc), key=exc.key)
-    py, src = s.docling.python()
+    py, src = await asyncio.to_thread(s.docling.python)
     try:
         loaded = [p["name"] for p in await s.ollama.ps()]
     except OllamaError:
