@@ -11,6 +11,7 @@ import { ModelSelect } from '../components/modelselect.js';
 import { WarningList } from '../components/warnings.js';
 import { loadModels, loadGpu, loadSpec, saveSetting, startOllama, unloadModels } from '../models-api.js';
 import { toast } from '../store.js';
+import { MemoryCard } from '../components/memory.js';
 
 const SERVER_ENV = [
   ['OLLAMA_FLASH_ATTENTION', 'flash_attention'], ['OLLAMA_KV_CACHE_TYPE', 'kv_cache_type'], ['OLLAMA_NUM_PARALLEL', 'num_parallel'],
@@ -206,6 +207,7 @@ export function ModelsPage() {
   return html`<${PageHeader} title=${t('nav.models')} />
     <${ConnectionCard} status=${data?.ollama} busy=${busy} />
     <${GpuCard} gpu=${gpu} />
+    <${MemoryCard} />
     ${connected ? html`
       <${ActiveModels} models=${models} />
       <section class="card"><h2>${t('models.params')}</h2>

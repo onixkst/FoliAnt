@@ -77,13 +77,13 @@ def test_stats_fields_are_realistic(fake_ollama):
     assert out["prompt_eval_count"] >= math.ceil(700 / 3.2) and out["done_reason"] == "stop"
 
 
-def test_silent_truncation_reports_prompt_eval_count_at_num_ctx(fake_ollama):
+def test_silent_truncation_halves_prompt_eval_count_like_ollama_0_40_11(fake_ollama):
     big = window_prompt("регистр", "слово " * 6000)                   # ≈ 9400 токенов > 8192
     normal = chat(fake_ollama, big, options={"num_ctx": 8192})
     assert normal["prompt_eval_count"] > 8192                          # без режима усечения честный счёт
     control(fake_ollama, truncate=True)
     cut = chat(fake_ollama, big, options={"num_ctx": 8192})
-    assert cut["prompt_eval_count"] == 8192                            # ровно num_ctx — признак молчаливого усечения
+    assert cut["prompt_eval_count"] == 8192 // 2 + 2                  # как на реальной Ollama 0.40.11 (данные ПК): счёт падает до ≈ половины num_ctx
 
 
 def test_num_predict_limits_output_and_marks_length(fake_ollama):

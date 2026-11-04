@@ -151,6 +151,8 @@ def test_dynamic_key_families_exist():
         "stage.scan.{}": ["prepare", "scan", "final"],
         "viewer.fb_{}": ["missing", "notpdf", "failed", "nosource"],
         "task.{}": ["search_scan"],
+        "memory.label.{}": ["app", "docling", "ollama", "ollama_external", "webview", "child"],
+        "memory.worker.{}": ["stopped", "warm", "busy"],
     }
     missing = [pattern.format(v) for pattern, values in families.items() for v in values
                if pattern.format(v) not in ru or pattern.format(v) not in en]
@@ -180,7 +182,7 @@ def test_dynamic_key_families_exist():
                "quality_report", "bind_sources", "do_ocr", "ocr_engine", "ocr_langs", "force_full_page_ocr", "accelerator", "tables",
                "formulas_code", "pictures", "images_scale", "output_formats", "doc_timeout", "name_template", "portion_pages",
                "skip_existing", "on_error", "unload_ollama", "recursive", "search_mode", "search_scope", "results_view",
-               *(f"scan_{k}" for k in SO.SPEC if k != "answer_lang_custom"), "scan_prompts"):
+               *(f"scan_{k}" for k in SO.SPEC if k != "answer_lang_custom"), "scan_prompts", "memory_use"):
         assert hk in helps, hk
     for unit in ("windows", "pages", "files", "chunks", "items"):
         assert f"unit.{unit}.other" in ru and f"unit.{unit}.other" in en

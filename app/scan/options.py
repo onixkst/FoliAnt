@@ -32,6 +32,7 @@ SPEC: dict[str, tuple[str, Any, float | None, float | None, tuple[str, ...] | No
     "answer_lang": ("enum", "question", None, None, LANGS),
     "answer_lang_custom": ("str", "", None, None, None),
     "no_think": ("bool", True, None, None, None),
+    "unload_after": ("bool", True, None, None, None),
     "citations": ("bool", True, None, None, None),
     "citations_threshold": ("float", 0.90, 0.5, 1.0, None),
     "none_words": ("str", "НЕТ", None, None, None),

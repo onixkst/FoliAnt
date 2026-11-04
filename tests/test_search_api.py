@@ -162,3 +162,44 @@ def test_viewer_finds_documents_by_normalized_path(sc, tmp_path):
 def test_question_starting_with_at_sign_does_not_become_an_i18n_key(sc):
     tid, v = run(sc, question="@напряжение питания")
     assert not v["title"].startswith("@") and "напряжение" in v["title"]
+
+
+# ---------------------------------- память ---------------------------------------------------------
+def test_memory_report_lists_processes_and_loaded_models(sc):
+    from conftest import post_json
+    post_json(f"{sc.fake}/api/chat", {"model": "qwen3:8b", "messages": [], "keep_alive": "5m"})
+    m = sc.get("/api/system/memory").json()
+    assert m["processes"][0]["label"] == "app" and m["processes"][0]["rss_mb"] > 20 and m["total_mb"] >= m["processes"][0]["rss_mb"]
+    assert m["docling_worker"] == "stopped" and [o["name"] for o in m["ollama_models"]] == ["qwen3:8b"]
+
+
+def test_release_unloads_ollama_models_and_validates_target(sc):
+    from conftest import post_json
+    post_json(f"{sc.fake}/api/chat", {"model": "qwen3:8b", "messages": [], "keep_alive": "5m"})
+    assert sc.post("/api/system/release", json={"target": "bogus"}).status_code == 422
+    r = sc.post("/api/system/release", json={"target": "ollama"}).json()
+    assert r["ollama"] == ["qwen3:8b"] and sc.get("/api/system/memory").json()["ollama_models"] == []
+
+
+def test_scan_unloads_the_model_afterwards_unless_disabled(sc):
+    from conftest import post_json
+    run(sc)
+    assert sc.get("/api/system/memory").json()["ollama_models"] == []                      # по умолчанию выгружено
+    run(sc, scan={"unload_after": False})
+    assert [o["name"] for o in sc.get("/api/system/memory").json()["ollama_models"]] == ["qwen3:8b"]
+
+
+def test_scan_start_closes_an_idle_docling_worker(sc):
+    import asyncio
+    svc = sc.app_.state.svc
+
+    class W:
+        alive = True
+        proc = None
+
+        async def shutdown(self):
+            W.closed = True
+    W.closed = False
+    svc.docling.pool.worker = W()
+    run(sc)
+    assert W.closed and svc.docling.pool.worker is None

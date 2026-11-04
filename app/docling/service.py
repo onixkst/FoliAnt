@@ -65,6 +65,17 @@ class DoclingService:
             env.update({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"})
         return env
 
+    @property
+    def worker_busy(self) -> bool:
+        return self.pool._busy > 0
+
+    async def release_if_idle(self) -> bool:
+        """Закрыть «тёплый» воркер (освобождает ОЗУ и видеопамять, занятые моделями Docling). Занятый воркер не трогаем."""
+        if self.pool.worker is None or self.worker_busy:
+            return False
+        await self.pool.close()
+        return True
+
     def keep_warm_s(self) -> float:
         return float(self.settings.get("docling.keep_warm_min")) * 60
 

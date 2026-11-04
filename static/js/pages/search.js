@@ -103,6 +103,7 @@ function ScanOptions({ so, spec, onChange }) {
         ${field('glob', 'scan_glob', html`<input id="so-glob" class="input" value=${so.glob} onInput=${(e) => set('glob', e.target.value)} />`)}
         ${field('recursive', 'scan_recursive', html`<${Switch} checked=${so.recursive} onChange=${(v) => set('recursive', v)} />`)}
         ${num('final_num_predict', 'scan_final_num_predict')}
+        ${field('unload_after', 'scan_unload_after', html`<${Switch} checked=${so.unload_after} onChange=${(v) => set('unload_after', v)} />`)}
         ${field('no_think', 'scan_no_think', html`<${Switch} checked=${so.no_think} onChange=${(v) => set('no_think', v)} />`)}
         ${field('citations_threshold', 'scan_citations_threshold', html`<input id="so-citations_threshold" class="input" type="number" step="0.01" min="0.5" max="1" value=${so.citations_threshold}
           onInput=${(e) => e.target.value !== '' && set('citations_threshold', Number(e.target.value))} />`)}

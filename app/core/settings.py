@@ -89,7 +89,7 @@ DEFINITIONS: tuple[SettingDef, ...] = (
     SettingDef("docling.artifacts_path", "str", "", "paths"),
     SettingDef("docling.output_dir", "str", "", "paths"),
     SettingDef("docling.offline", "bool", True, "paths"),
-    SettingDef("docling.keep_warm_min", "int", 10, "paths", min=0, max=240),
+    SettingDef("docling.keep_warm_min", "int", 2, "paths", min=0, max=240),
     SettingDef("quality.min_chars", "int", 30, "tasks", min=0, max=1000),
     SettingDef("quality.median_ratio", "float", 0.2, "tasks", min=0.0, max=1.0),
     SettingDef("docling.worker", "str", "", "paths", hidden=True),

@@ -555,5 +555,23 @@
     "less": "—",
     "recommend": "With links.",
     "when": "For pasting into Excel the table is handy: select rows and copy."
+  },
+  "memory_use": {
+    "title": "Memory: who uses what",
+    "what": "The table shows RAM of the program's processes: the DocLens server, the Docling worker (layout and OCR models — usually 3–6 GB RAM plus VRAM), Ollama if the program started it, and the WebView window. Task Manager groups all of them under one “DocLens” name.",
+    "more": "After a conversion the Docling worker stays in memory (setting “Keep the worker…”) so the next conversion starts at once.",
+    "less": "Fewer minutes free the memory sooner, but every new conversion reloads the models (tens of seconds).",
+    "recommend": "2–3 minutes. Before a search the program closes an idle Docling worker itself, and after a search it unloads the model from Ollama.",
+    "recommend_8gb": "With 8 GB of VRAM the Docling worker and an Ollama model do not fit together — free one before the other.",
+    "recommend_12gb": "With 12 GB a small model and Docling may coexist, but do not count on it.",
+    "when": "If VRAM or RAM stays occupied after work, press “Free everything”. An Ollama not started by the program is not owned by it: unload its models with “Unload Ollama models”."
+  },
+  "scan_unload_after": {
+    "title": "Unload the model after the search",
+    "what": "When the search ends (also on cancel or error) the model is unloaded from VRAM and RAM at once instead of waiting for keep_alive (5 minutes by default).",
+    "more": "—",
+    "less": "Off: the model stays loaded — the next search starts without loading (seconds for 8B, longer for big models) but memory stays occupied.",
+    "recommend": "On. Turn off if you run searches back to back.",
+    "when": "Especially important if you convert with Docling or start other heavy programs after a search."
   }
 }

@@ -21,11 +21,25 @@ from .store import ScanStore
 
 KIND = "search.scan"
 TRUNC_MARGIN = 0.03                    # prompt_eval_count ближе к num_ctx, чем на 3 % → окно «возможно усечено»
+TRUNC_FIT = 1.05                       # ожидаемый промпт (символы / откалиброванное символов-на-токен) явно больше контекста…
+TRUNC_DROP = 0.8                       # …а Ollama насчитала меньше 80 % от ожидаемого: она выбросила часть текста
 CPT_REPLAN = 0.10                      # пересчитывать нарезку, если отношение символ/токен ушло больше чем на 10 %
 CPT_SAMPLES = 24
 WINDOW_RETRIES = 1                     # повтор окна при ошибке сервера (кроме «Ollama недоступна»)
 RETRY_PAUSE_S = 1.5
 PROBE_ATTEMPTS = 3
+
+
+def is_truncated(prompt_chars: int, prompt_tokens: int, num_ctx: int, cpt: float) -> bool:
+    """Ollama режет слишком длинный промпт без ошибки. По данным реальной Ollama 0.40.11 `prompt_eval_count` при этом падает
+    примерно до половины `num_ctx` (а не равен ему), поэтому признак двойной: счёт у самой границы контекста либо счёт заметно
+    ниже ожидаемого для текста, который заведомо не помещается."""
+    if prompt_tokens <= 0:
+        return False
+    if num_ctx * (1 - TRUNC_MARGIN) <= prompt_tokens <= num_ctx:
+        return True
+    expected = prompt_chars / max(cpt, 0.5)
+    return expected > num_ctx * TRUNC_FIT and prompt_tokens < expected * TRUNC_DROP
 
 
 class ScanError(Exception):
@@ -102,9 +116,10 @@ def median_cpt(samples: list[float], default: float) -> float:
 
 
 class ScanRun:
-    def __init__(self, ctx: TaskContext, ollama, db):
+    def __init__(self, ctx: TaskContext, ollama, db, docling=None):
         self.ctx = ctx
         self.ollama = ollama
+        self.docling = docling
         self.store = ScanStore(db)
         p = ctx.params
         self.question: str = p["question"]
@@ -149,6 +164,8 @@ class ScanRun:
     async def prepare(self) -> list[Path]:
         ctx, so = self.ctx, self.so
         ctx.stage("prepare")
+        if self.docling is not None and await self.docling.release_if_idle():
+            ctx.log("info", "Docling worker closed: its RAM/VRAM is freed for the model")
         try:
             await self.ollama.models(refresh=True)
         except OllamaDown as exc:
@@ -164,8 +181,8 @@ class ScanRun:
         if saved:
             self.cpt = float(saved["cpt"])
             self.samples = list(saved.get("samples", []))
-        elif so["window_unit"] == "tokens":
-            await self.calibrate(files)
+        else:
+            await self.calibrate(files)           # нужна и для окон в токенах, и как опорный счёт для обнаружения усечения
         await self.build_plans(files)
         return files
 
@@ -174,21 +191,27 @@ class ScanRun:
         ctx = self.ctx
         biggest = max(files, key=lambda f: f.stat().st_size)
         text, _ = await asyncio.to_thread(read_text, biggest)
-        want = W.window_chars(self.so["window_size"], "tokens", self.cpt)
-        chunk = text[:want]
+        want = min(W.window_chars(self.so["window_size"], self.so["window_unit"], self.cpt), int(self.num_ctx * 0.8))
+        chunk = text[:want]                       # заведомо помещается в контекст: счёт токенов честный
         for _ in range(PROBE_ATTEMPTS):
             msgs = PR.build_window(self.prompts, question=self.question, doc=biggest.stem, n=1, total=1, text=chunk,
                                    lang_mode=self.so["answer_lang"], lang_custom=self.so["answer_lang_custom"],
                                    no_think=self.so["no_think"])
-            res = await self._chat(self.llm, msgs, stream=False, predict=1)
+            try:
+                res = await self._chat(self.llm, msgs, stream=False, predict=1)
+            except ModelMissing as exc:
+                raise ScanError(str(exc)) from exc
+            except OllamaError as exc:                 # проба необязательна: без неё берём значение по умолчанию
+                ctx.log("warn", f"calibration probe failed ({exc}); using the default chars/token")
+                return
             n = res.stats.prompt_eval_count
             if n <= 0:
                 ctx.log("warn", "calibration: server returned no prompt_eval_count, keeping the default chars/token")
                 return
-            if n >= self.num_ctx * (1 - TRUNC_MARGIN):          # проба сама усечена — берём текст короче
+            chars = sum(len(m["content"]) for m in msgs)
+            if is_truncated(chars, n, self.num_ctx, self.cpt):    # проба сама усечена — берём текст короче
                 chunk = chunk[: len(chunk) // 2]
                 continue
-            chars = sum(len(m["content"]) for m in msgs)
             self.samples = [chars / n]
             self.cpt = chars / n
             ctx.save_checkpoint("calib", {"cpt": self.cpt, "samples": self.samples})
@@ -384,14 +407,14 @@ class ScanRun:
             ctx.advance(1, e - s, label=label)
             return "error"
         st = res.stats
-        trunc = st.prompt_eval_count >= self.num_ctx * (1 - TRUNC_MARGIN)
+        prompt_chars = sum(len(m["content"]) for m in msgs)
+        trunc = is_truncated(prompt_chars, st.prompt_eval_count, self.num_ctx, self.cpt)
         if trunc:
             self.truncated += 1
-            ctx.log("warn", f"{label}: prompt_eval_count={st.prompt_eval_count} ≈ num_ctx={self.num_ctx} — окно возможно усечено")
+            ctx.log("warn", f"{label}: prompt_eval_count={st.prompt_eval_count} при num_ctx={self.num_ctx} и ≈{prompt_chars / self.cpt:.0f} ожидаемых токенах — окно усечено")
             ctx.counter("truncated")
         elif st.prompt_eval_count > 0:
-            chars = sum(len(m["content"]) for m in msgs)
-            self.samples = (self.samples + [chars / st.prompt_eval_count])[-CPT_SAMPLES:]
+            self.samples = (self.samples + [prompt_chars / st.prompt_eval_count])[-CPT_SAMPLES:]
             if so["window_unit"] == "tokens":
                 self.cpt = median_cpt(self.samples, self.cpt)
                 ctx.save_checkpoint("calib", {"cpt": self.cpt, "samples": self.samples})
@@ -429,6 +452,17 @@ class ScanRun:
             ctx.item({"kind": "finding", "id": fid, "doc_idx": plan.idx, "idx": idx, "sub": sub, **finding})
         ctx.advance(1, e - s, label=label)
         return "found" if kind == "found" else status
+
+    async def unload_models(self) -> None:
+        """После поиска выгружаем модели из памяти (если не отключено): Ollama иначе держит их до `keep_alive`.
+        Ошибки не важны: Ollama могла быть уже остановлена. Приложение закрывается — выгружать некогда (и незачем: его остановит Job)."""
+        if not self.so["unload_after"] or self.ctx._rt.shutting_down:
+            return
+        for name in {self.llm, self.llm_final}:
+            try:
+                await asyncio.shield(self.ollama.client.unload(name))
+            except (OllamaError, asyncio.CancelledError, OSError):
+                pass
 
     # --- итог ------------------------------------------------------------------------
     async def finish(self, files: list[Path], scan_seconds: float) -> None:
@@ -510,12 +544,15 @@ class ScanRun:
         return res.text
 
 
-def scan_kind(ollama, db) -> TaskKind:
+def scan_kind(ollama, db, docling=None) -> TaskKind:
     async def runner(ctx: TaskContext) -> None:
+        run = ScanRun(ctx, ollama, db, docling)
         try:
-            await ScanRun(ctx, ollama, db).run()
+            await run.run()
         except ScanError as exc:
             raise RuntimeError(str(exc)) from exc
+        finally:
+            await run.unload_models()
 
     def full_restart(params: dict) -> dict:           # «Повторить» — полный новый скан; повтор отдельных окон делается отдельными действиями
         return {k: v for k, v in params.items() if k not in ("retry", "only_keys")}

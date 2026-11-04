@@ -58,7 +58,7 @@ def create_app(cfg: AppConfig) -> FastAPI:
         app.state.svc = Services(cfg=cfg, db=db, bus=bus, settings=settings, tasks=tasks, ollama=ollama, docling=docling, demo=demo)
         tasks.register(docling_tasks.convert_kind(docling))
         tasks.register(docling_tasks.redo_kind(docling))
-        tasks.register(scan_engine.scan_kind(ollama, db))
+        tasks.register(scan_engine.scan_kind(ollama, db, docling))
         await tasks.start()
         watcher = asyncio.create_task(_idle_watcher(app, cfg, bus, tasks))
         try:

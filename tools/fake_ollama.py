@@ -10,7 +10,7 @@
   tokens_per_s     скорость «генерации» (токенов/с), 0 = мгновенно
   latency_s        задержка перед ответом
   error_rate       доля запросов /api/chat с HTTP 500 (0..1)
-  truncate         имитировать молчаливое усечение промпта по num_ctx (как делает Ollama)
+  truncate         имитировать молчаливое усечение промпта по num_ctx (как Ollama 0.40.11: prompt_eval_count падает до ≈ num_ctx/2)
   always_none      всегда отвечать «НЕТ»
   chars_per_token  оценка числа токенов (по умолчанию 3.2)
   seed             зерно случайности для error_rate
@@ -277,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
         prompt_text = "\n".join(m.get("content", "") for m in messages)
         prompt_tokens = tokens_of(prompt_text)
         if CONFIG["truncate"] and prompt_tokens > num_ctx:
-            prompt_tokens = num_ctx           # Ollama молча обрезает промпт и сообщает ≈ num_ctx
+            prompt_tokens = num_ctx // 2 + 2  # Ollama молча обрезает промпт; на 0.40.11 (данные ПК) prompt_eval_count ≈ половина num_ctx
         text = respond(messages)
         limit = int(options.get("num_predict") or 0)
         out_tokens = tokens_of(text)

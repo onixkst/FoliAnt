@@ -360,12 +360,14 @@ def check_ollama_scan(url: str, model: str | None) -> None:
 
     ru = ("Узел связи предназначен для обмена данными между модулями измерения и контроллером. "
           "Питание осуществляется от источника напряжением 5 В; потребляемый ток не превышает 120 мА. ")
+    cpt_measured = None
     try:
         text = ru * 12
         r = chat(f"Фрагмент:\n{text}\nСкажи: ок", 8192, 4)
         dump("ollama_chat_prompt_eval.json", {k: v for k, v in r.items() if k != "message"})
         n = int(r.get("prompt_eval_count") or 0)
         chars = len(text) + len("Отвечай коротко.") + len("Фрагмент:\nСкажи: ок")
+        cpt_measured = chars / n if n > 0 else None
         record("V40", f"Ollama ({model}): prompt_eval_count и символов на токен для русского текста",
                OK if n > 0 else FAIL, f"{chars} симв. = {n} ток. → {chars / n:.2f} симв./ток." if n > 0
                else f"prompt_eval_count нет в ответе; ключи: {sorted(r)} — калибровка окон в токенах невозможна")
@@ -373,18 +375,22 @@ def check_ollama_scan(url: str, model: str | None) -> None:
         record("V40", "Ollama: prompt_eval_count", FAIL, f"{type(exc).__name__}: {exc}")
     try:
         big = ru * 80                                     # ≈ 2800 токенов при num_ctx 1024
-        r = chat(f"Фрагмент:\n{big}\nСкажи: ок", 1024, 4)
+        body_text = f"Фрагмент:\n{big}\nСкажи: ок"
+        r = chat(body_text, 1024, 4)
         dump("ollama_chat_truncation.json", {k: v for k, v in r.items() if k != "message"})
         n = int(r.get("prompt_eval_count") or 0)
+        chars = len(body_text) + len("Отвечай коротко.")
+        expected = chars / (cpt_measured or 3.0)
         if n <= 0:
             record("V41", "Ollama: молчаливое усечение промпта", WARN, "prompt_eval_count нет — признак усечения определить нельзя")
-        elif 1024 * 0.9 <= n <= 1024 * 1.1:
+        elif n < expected * 0.8:
             record("V41", "Ollama: молчаливое усечение промпта", OK,
-                   f"промпт ≈ 2800 токенов при num_ctx 1024 → prompt_eval_count={n}: усечение есть и определяется (порог 97 % от num_ctx)")
+                   f"ожидалось ≈{expected:.0f} токенов при num_ctx 1024, Ollama насчитала {n}: усечение есть и определяется "
+                   f"(признак: счёт ниже 80 % ожидаемого)")
         else:
             record("V41", "Ollama: молчаливое усечение промпта", WARN,
-                   f"prompt_eval_count={n} при num_ctx 1024 и промпте ≈ 2800 токенов: эта версия Ollama, похоже, не усекает "
-                   f"(или считает иначе) — признак «prompt_eval_count ≈ num_ctx» в ней не сработает; пришлите ollama_chat_truncation.json")
+                   f"prompt_eval_count={n} при ожидаемых ≈{expected:.0f} токенах и num_ctx 1024: эта версия Ollama, похоже, не усекает "
+                   f"(или считает иначе) — пришлите ollama_chat_truncation.json")
     except Exception as exc:  # noqa: BLE001
         record("V41", "Ollama: молчаливое усечение промпта", WARN, f"{type(exc).__name__}: {exc} (возможно, ошибка вместо усечения — тоже полезный результат)")
     try:

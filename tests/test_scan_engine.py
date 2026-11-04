@@ -230,7 +230,7 @@ def test_ollama_going_down_interrupts_and_continue_resumes_without_repeating(sc,
     v = wait_task(sc, tid)
     assert v["state"] == "interrupted" and v["error"] == "code:ollama_down"
     done_before = v["progress"]["done"]
-    assert done_before == calls["n"] - 1 and done_before > 0
+    assert done_before == calls["n"] - 2 and done_before > 0          # минус пробный запрос калибровки и сбойный вызов
     calls["down"] = False
     total_calls_before = calls["n"]
     r = sc.post(f"/api/tasks/{tid}/continue")

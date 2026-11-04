@@ -246,3 +246,14 @@ def test_scan_options_validation():
         with pytest.raises(SO.ScanOptionError):
             SO.validate(bad)
     assert SO.spec()["defaults"]["answer_lang"] == "question"
+
+
+def test_truncation_detection_uses_real_ollama_0_40_11_behaviour():
+    from app.scan.engine import is_truncated
+    # реальные данные ПК (verify_samples): промпт ≈ 2800 токенов (8300 симв. при 2,96 симв./ток.), num_ctx 1024 → prompt_eval_count 514
+    assert is_truncated(8300, 514, 1024, 2.96)
+    assert is_truncated(30000, 8190, 8192, 3.0)                      # у самой границы
+    assert not is_truncated(8000, 2700, 8192, 3.0)                   # помещается, счёт честный
+    assert not is_truncated(24000, 7900, 8192, 3.0)                  # впритык, но счёт совпал с ожидаемым
+    assert not is_truncated(8300, 0, 1024, 2.96)                     # нет prompt_eval_count — судить нельзя
+    assert not is_truncated(8300, 2800, 1024, 2.96)                  # сервер насчитал полный промпт — не усекает
