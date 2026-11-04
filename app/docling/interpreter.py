@@ -16,7 +16,7 @@ def has_docling(python: str, *, runner: Callable[..., subprocess.CompletedProces
                 timeout: float = 20.0) -> bool:
     """Быстрая проверка без импорта: есть ли пакет `docling` у данного интерпретатора."""
     try:
-        r = runner([python, "-c", PROBE_CODE], capture_output=True, text=True, timeout=timeout,
+        r = runner([python, "-c", PROBE_CODE], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
                    **({"creationflags": platform_win.CREATE_NO_WINDOW} if platform_win.is_windows() else {}))
     except (OSError, subprocess.TimeoutExpired):
         return False

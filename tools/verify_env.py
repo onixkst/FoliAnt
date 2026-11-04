@@ -413,7 +413,9 @@ def check_docling_convert(py: str, artifacts: str | None, worker: str | None = N
                 record(code, title, FAIL, f"{err.get('message')}\n{(err.get('traceback') or '')[-400:]}")
                 continue
             ka, kb = sorted(a["markdown_by_page"], key=int), sorted(b["markdown_by_page"], key=int)
-            p2, p6 = a["markdown_by_page"].get("2", ""), b["markdown_by_page"].get("6", "")
+            # Docling экранирует символы Markdown: `REG_0x1F` приходит как `REG\\_0x1F` — сравниваем без обратных косых
+            p2 = a["markdown_by_page"].get("2", "").replace("\\", "")
+            p6 = b["markdown_by_page"].get("6", "").replace("\\", "")
             ok = ka == ["2", "3"] and kb == ["6"] and "REG_0x1F" in p2 and "Гарантий" in p6
             record(code, title, OK if ok else FAIL,
                    f"страницы порции [2,3] → {ka}, порции [6,6] → {kb}; REG_0x1F на стр. 2: {'REG_0x1F' in p2}; «Гарантий» на стр. 6: {'Гарантий' in p6}; "

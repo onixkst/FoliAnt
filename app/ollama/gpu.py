@@ -68,7 +68,7 @@ def query_gpus_sync(*, runner: Callable[..., subprocess.CompletedProcess] = subp
     kw = {"creationflags": platform_win.CREATE_NO_WINDOW} if platform_win.is_windows() else {}
     try:
         r = runner([exe, QUERY, "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=timeout,
-                   encoding="utf-8", errors="replace", **kw)
+                   encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, **kw)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return GpuResult("failed", message=f"{type(exc).__name__}: {exc}")
     if r.returncode != 0:
@@ -94,7 +94,7 @@ def read_usage_sync(*, runner: Callable[..., subprocess.CompletedProcess] = subp
         return None
     try:
         r = runner([exe, USAGE_QUERY, "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=5,
-                   encoding="utf-8", errors="replace")
+                   encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
         row = [x.strip() for x in r.stdout.splitlines()[index].split(",")]
         return {"gpu_util": int(row[0]), "vram_used_mb": int(row[1])}
     except (OSError, subprocess.TimeoutExpired, IndexError, ValueError):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import sys
 import time
@@ -21,6 +22,19 @@ def fake_opts(monkeypatch, **opts):
 
 
 # ------------------------------------ менеджер воркера -------------------------------------------
+async def test_large_converted_event_exceeds_asyncio_default_line_limit(monkeypatch):
+    """Регрессия с реального ПК: порция из 10 текстовых страниц — одна JSON-строка > 64 КиБ (лимит StreamReader по умолчанию);
+    раньше читатель падал, и приложение сообщало «воркер завершился (код None)», хотя процесс был жив."""
+    fake_opts(monkeypatch, page_chars=120_000)
+    w = DoclingWorker(sys.executable, FAKE)
+    await w.start()
+    await w.init({})
+    ev = await w.convert("big", str(DATA / "pdf" / "ru_manual.pdf"), [1, 6])
+    assert len(json.dumps(ev)) > 600_000 and all(len(t) >= 120_000 for t in ev["markdown_by_page"].values())
+    assert w.alive
+    await w.shutdown()
+
+
 async def test_worker_manager_roundtrip(monkeypatch):
     fake_opts(monkeypatch)
     logs = []
@@ -37,6 +51,18 @@ async def test_worker_manager_roundtrip(monkeypatch):
     assert (await w.trial())["ok"] is True
     await w.shutdown()
     assert not w.alive
+
+
+async def test_worker_runs_in_neutral_cwd_not_in_program_folder(monkeypatch):
+    """Забытый воркер не должен держать папку DocLens занятой: его рабочая папка — системная временная."""
+    import tempfile
+
+    import psutil
+    fake_opts(monkeypatch)
+    w = DoclingWorker(sys.executable, FAKE)
+    await w.start()
+    assert os.path.realpath(psutil.Process(w.proc.pid).cwd()) == os.path.realpath(tempfile.gettempdir())
+    await w.shutdown()
 
 
 async def test_worker_error_event_does_not_kill_worker(monkeypatch):

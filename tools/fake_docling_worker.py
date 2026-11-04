@@ -16,6 +16,7 @@ stdout — ТОЛЬКО JSON-строки; журнал библиотек — �
   die_after        завершить процесс (код 7) после N-го convert — проверка перезапуска воркера
   garbage_pages    страницы с «мусорными» символами (U+FFFD)
   artifacts_ok     False — чек-лист сообщает, что модели не найдены
+  page_chars       дополнить текст каждой страницы до N символов (большие ответы: проверка лимита строки канала)
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ from typing import Any
 
 OPTS: dict[str, Any] = {"delay_per_page": 0.05, "page_range": True, "page_no_export": True, "empty_pages": [],
                         "fail_pattern": "", "default_pages": 5, "cuda": False, "ignored_options": [], "die_after": 0,
-                        "garbage_pages": [], "artifacts_ok": True}
+                        "garbage_pages": [], "artifacts_ok": True, "page_chars": 0}
 OPTS.update(json.loads(os.environ.get("FAKE_DOCLING_OPTS", "{}") or "{}"))
 STATE: dict[str, Any] = {"initialized": False, "options": {}, "converts": 0}
 FORMATS = ["pdf", "docx", "pptx", "xlsx", "html", "md", "image"]
@@ -170,6 +171,8 @@ def handle_convert(msg: dict[str, Any]) -> None:
         for pg in range(lo, hi + 1):
             time.sleep(float(OPTS["delay_per_page"]))
             text = "" if (pg in OPTS["empty_pages"] and not ocr_mark) else page_text(path, pg) + ocr_mark   # принудительный OCR «вытаскивает» текст
+            if text and OPTS["page_chars"] > len(text):
+                text += "\n" + ("Длинная строка текста страницы для проверки больших ответов. " * 2000)[: OPTS["page_chars"] - len(text) - 1]
             if pg in OPTS["garbage_pages"] and text and not ocr_mark:
                 text = text + " \ufffd\ufffd\ufffd\ufffd" * 6
             md[str(pg)] = text

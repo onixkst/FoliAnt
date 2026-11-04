@@ -1,18 +1,29 @@
 @echo off
 setlocal
 rem DocLens launcher (no admin rights needed). Arguments go to start.py, e.g.: Start.bat --demo
+rem By default the app starts WITHOUT a console window (pythonw), so it cannot be closed by accident.
+rem   Start.bat --console   run with a visible console (for troubleshooting)
+rem   Start.bat --quit      stop the running app
 rem NOTE: keep this file ASCII-only: cmd.exe mangles UTF-8 in .bat files.
 cd /d "%~dp0"
 set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
 chcp 65001 >nul
+
+rem --- find Python (portable build first) ---
 set "PY="
-if exist "python\python.exe" set "PY=python\python.exe"
+set "PYW="
+if exist "python\python.exe" (
+  set "PY="%~dp0python\python.exe""
+  if exist "python\pythonw.exe" set "PYW="%~dp0python\pythonw.exe""
+)
 if not defined PY (
   where py >nul 2>nul && set "PY=py -3"
+  where pyw >nul 2>nul && set "PYW=pyw -3"
 )
 if not defined PY (
   where python >nul 2>nul && set "PY=python"
+  where pythonw >nul 2>nul && set "PYW=pythonw"
 )
 if not defined PY (
   echo [DocLens] Python not found. Install Python 3.11+ or use the portable build.
@@ -20,11 +31,27 @@ if not defined PY (
   exit /b 1
 )
 if not exist "data\logs" mkdir "data\logs"
-%PY% start.py %*
-set "RC=%ERRORLEVEL%"
-if not "%RC%"=="0" (
-  echo.
-  echo [DocLens] Exit code %RC%. Details: data\logs\start.log
-  pause
+
+rem --- console mode for --console, --quit, --no-window or when pythonw is missing ---
+set "VISIBLE=0"
+if not defined PYW set "VISIBLE=1"
+for %%A in (%*) do (
+  if /I "%%~A"=="--console" set "VISIBLE=1"
+  if /I "%%~A"=="--quit" set "VISIBLE=1"
+  if /I "%%~A"=="--no-window" set "VISIBLE=1"
 )
-exit /b %RC%
+
+if "%VISIBLE%"=="1" (
+  %PY% start.py %*
+  set "RC=%ERRORLEVEL%"
+  if not "%RC%"=="0" (
+    echo.
+    echo [DocLens] Exit code %RC%. Details: data\logs\start.log
+    pause
+  )
+  exit /b %RC%
+)
+
+rem --- normal mode: detached, no console. Errors are shown in a message box and written to data\logs\start.log ---
+start "" %PYW% start.py %*
+exit /b 0

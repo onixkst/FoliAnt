@@ -162,11 +162,14 @@ def build_pipeline_options(opts: dict[str, Any], artifacts_path: str | None) -> 
 
 def build_converter(opts: dict[str, Any], artifacts_path: str | None) -> tuple[Any, dict[str, Any], dict[str, str]]:
     from docling.datamodel.base_models import InputFormat
+    import docling.document_converter as dc
     from docling.document_converter import DocumentConverter, PdfFormatOption
     popts, applied, ignored = build_pipeline_options(opts, artifacts_path)
     fmt = {InputFormat.PDF: PdfFormatOption(pipeline_options=popts)}
     if hasattr(InputFormat, "IMAGE"):
-        fmt[InputFormat.IMAGE] = PdfFormatOption(pipeline_options=popts)     # OCR должен работать и для картинок
+        # OCR должен работать и для картинок. Новые версии Docling требуют для них ImageFormatOption
+        # (PdfFormatOption даёт DeprecationWarning о подмене бэкенда), старые — только PdfFormatOption.
+        fmt[InputFormat.IMAGE] = getattr(dc, "ImageFormatOption", PdfFormatOption)(pipeline_options=popts)
     return DocumentConverter(format_options=fmt), applied, ignored
 
 

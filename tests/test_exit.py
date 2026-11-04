@@ -270,12 +270,48 @@ def test_start_reports_missing_libraries(monkeypatch, capsys):
     assert "pip install -r requirements.txt" in err and "fastapi" in err
 
 
-def test_spawn_window_client_command(monkeypatch, tmp_path):
+def test_console_loop_and_window_client_spawner_are_gone():
+    """Консоль больше не управляет программой (закрытие консоли не должно ронять её, а чтение stdin вешало выход на Windows)."""
     sys.path.insert(0, str(ROOT))
     import start
-    seen = {}
-    monkeypatch.setattr(start.subprocess, "Popen", lambda cmd, **kw: seen.update(cmd=cmd, kw=kw))
-    start.spawn_window_client(AppConfig(data_dir=tmp_path / "d", demo=True), "pywebview")
-    assert seen["cmd"][1].endswith("start.py") and "--demo" in seen["cmd"]
-    assert seen["cmd"][seen["cmd"].index("--window") + 1] == "pywebview"
-    assert seen["cmd"][seen["cmd"].index("--data-dir") + 1] == str(tmp_path / "d")
+    assert not hasattr(start, "console_loop") and not hasattr(start, "spawn_window_client")
+    assert start.parse_args(["--console"]).console is True                 # флаг принимается (его читает Start.bat)
+
+
+def test_exit_watchdog_fires_if_process_would_hang():
+    sys.path.insert(0, str(ROOT))
+    import start
+    fired = []
+    timer = start.start_exit_watchdog(0.1, exit_fn=lambda: fired.append(1))
+    assert wait_for(lambda: fired == [1]) and timer.daemon
+
+
+def test_fatal_reports_to_stderr_and_message_box(monkeypatch, capsys):
+    sys.path.insert(0, str(ROOT))
+    import start
+    boxes = []
+
+    class FakeUser32:
+        @staticmethod
+        def MessageBoxW(h, text, title, flags):
+            boxes.append((text, title, flags))
+
+    fake_ctypes = types.SimpleNamespace(windll=types.SimpleNamespace(user32=FakeUser32))
+    monkeypatch.setitem(sys.modules, "ctypes", fake_ctypes)
+    monkeypatch.setattr(start.platform_win, "is_windows", lambda: True)
+    monkeypatch.setattr(start.sys, "stderr", types.SimpleNamespace(isatty=lambda: False, write=lambda s: None, flush=lambda: None))
+    start.fatal("что-то сломалось")
+    assert boxes == [("что-то сломалось", "DocLens", 0x10)]                  # без консоли ошибку показывает окно
+
+
+def test_process_really_exits_even_with_a_stray_non_daemon_thread(tmp_path):
+    """Жёсткий выход `os._exit`: брошенный поток не должен оставить процесс в памяти (на Windows он держал папку программы)."""
+    code = ("import sys, threading, time, importlib.util\n"
+            f"sys.path.insert(0, r'{ROOT}')\n"
+            "t = threading.Thread(target=lambda: time.sleep(3600)); t.start()\n"          # недемонический поток «навсегда»
+            "import os; os._exit(0)\n")
+    t0 = time.time()
+    r = subprocess.run([sys.executable, "-c", code], timeout=15)
+    assert r.returncode == 0 and time.time() - t0 < 10
+    src = (ROOT / "start.py").read_text(encoding="utf-8")
+    assert "os._exit(code)" in src and "start_exit_watchdog()" in src       # start.py именно так и завершается

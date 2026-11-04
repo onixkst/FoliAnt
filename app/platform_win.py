@@ -16,6 +16,11 @@ from pathlib import Path, PureWindowsPath
 
 CREATE_NO_WINDOW = 0x08000000
 CREATE_NEW_PROCESS_GROUP = 0x00000200
+CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+JOB_OBJECT_LIMIT_BREAKAWAY_OK = 0x00000800
+JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+_job_handle: object | None = None       # дескриптор задания живёт, пока жив процесс
 WEBVIEW2_CLIENT_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 
@@ -25,15 +30,17 @@ def is_windows() -> bool:
 
 # --- Дочерние процессы -------------------------------------------------------
 
-def hidden_popen_kwargs() -> dict:
+def hidden_popen_kwargs(*, breakaway: bool = False) -> dict:
     """Аргументы Popen/asyncio.create_subprocess_exec: без окна консоли.
 
-    На Windows: CREATE_NO_WINDOW + скрытый STARTUPINFO + новая группа процессов.
+    На Windows: CREATE_NO_WINDOW + скрытый STARTUPINFO + новая группа процессов. `breakaway=True` выводит процесс из
+    задания «убить всё при выходе» (см. `kill_children_on_exit`) — для тех, кто должен пережить программу (Ollama).
     На остальных ОС: новая сессия (чтобы можно было убить всю группу).
     """
     if not is_windows():
         return {"start_new_session": True}
-    kwargs: dict = {"creationflags": CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP}
+    flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | (CREATE_BREAKAWAY_FROM_JOB if breakaway else 0)
+    kwargs: dict = {"creationflags": flags}
     startupinfo_cls = getattr(subprocess, "STARTUPINFO", None)
     if startupinfo_cls is not None:
         si = startupinfo_cls()
@@ -41,6 +48,49 @@ def hidden_popen_kwargs() -> dict:
         si.wShowWindow = 0  # SW_HIDE
         kwargs["startupinfo"] = si
     return kwargs
+
+
+def kill_children_on_exit(*, kernel32: object | None = None) -> bool:
+    """Windows: поместить ТЕКУЩИЙ процесс в задание (Job Object) «убить всех при закрытии».
+
+    Все дочерние процессы (воркер Docling, ollama serve, окно Edge/WebView2) входят в то же задание и завершаются вместе
+    с программой при ЛЮБОМ её завершении — в том числе принудительном (закрыли консоль, убили из диспетчера задач, сбой).
+    Иначе брошенный воркер остаётся в памяти и держит папку программы. Возвращает True, если задание создано.
+    """
+    global _job_handle
+    if not is_windows() and kernel32 is None:
+        return False
+    import ctypes
+
+    class IoCounters(ctypes.Structure):
+        _fields_ = [(n, ctypes.c_ulonglong) for n in ("ro", "wo", "oo", "rb", "wb", "ob")]
+
+    class BasicLimits(ctypes.Structure):
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_longlong), ("PerJobUserTimeLimit", ctypes.c_longlong),
+                    ("LimitFlags", ctypes.c_uint32), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", ctypes.c_uint32),
+                    ("Affinity", ctypes.c_size_t), ("PriorityClass", ctypes.c_uint32), ("SchedulingClass", ctypes.c_uint32)]
+
+    class ExtendedLimits(ctypes.Structure):
+        _fields_ = [("BasicLimitInformation", BasicLimits), ("IoInfo", IoCounters), ("ProcessMemoryLimit", ctypes.c_size_t),
+                    ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                    ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+    k = kernel32 if kernel32 is not None else ctypes.windll.kernel32  # type: ignore[attr-defined]
+    try:
+        job = k.CreateJobObjectW(None, None)
+        if not job:
+            return False
+        info = ExtendedLimits()
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK
+        if not k.SetInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(info), ctypes.sizeof(info)):
+            return False
+        if not k.AssignProcessToJobObject(job, k.GetCurrentProcess()):
+            return False
+        _job_handle = job
+        return True
+    except (OSError, AttributeError):
+        return False
 
 
 def utf8_env(base: dict[str, str] | None = None, extra: dict[str, str] | None = None) -> dict[str, str]:

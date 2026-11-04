@@ -11,6 +11,14 @@ from typing import Any
 from .. import platform_win
 
 LogCb = Callable[[str, str], None]
+# Предел одной строки канала. По умолчанию у asyncio 64 КиБ, а ответ `converted` с Markdown порции страниц бывает мегабайтами.
+STREAM_LIMIT = 1 << 30
+
+
+def _neutral_cwd() -> str:
+    """Рабочая папка дочерних процессов — системная временная, а не папка программы: забытый процесс не будет держать её занятой."""
+    import tempfile
+    return tempfile.gettempdir()
 
 
 class WorkerError(Exception):
@@ -48,7 +56,8 @@ class DoclingWorker:
         try:
             self.proc = await asyncio.create_subprocess_exec(
                 self.python, self.worker_path, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE, env=env, **platform_win.hidden_popen_kwargs())
+                stderr=asyncio.subprocess.PIPE, env=env, limit=STREAM_LIMIT, cwd=_neutral_cwd(),
+                **platform_win.hidden_popen_kwargs())
         except OSError as exc:
             raise WorkerError("spawn_failed", f"{self.python}: {exc}") from exc
         self._events = asyncio.Queue()
@@ -64,7 +73,12 @@ class DoclingWorker:
         assert self.proc and self.proc.stdout
         try:
             while True:
-                raw = await self.proc.stdout.readline()
+                try:
+                    raw = await self.proc.stdout.readline()
+                except (ValueError, asyncio.LimitOverrunError) as exc:      # строка длиннее предела: не молчим
+                    self.log_cb("error", f"worker stdout: слишком длинная строка ({exc})")
+                    await self._events.put({"type": "__eof__", "reason": "line_too_long"})
+                    return
                 if not raw:
                     break
                 line = raw.decode("utf-8", "replace").strip()
@@ -101,13 +115,24 @@ class DoclingWorker:
                 raise WorkerError("timeout", f"воркер не ответил за {timeout:.0f} с") from exc
             t = ev.get("type")
             if t == "__eof__":
-                code = self.proc.returncode if self.proc else None
+                if ev.get("reason") == "line_too_long":
+                    raise WorkerError("protocol_error", "ответ воркера не поместился в канал (слишком длинная строка)")
+                code = await self._exit_code()
                 raise WorkerError("worker_died", f"процесс воркера завершился (код {code})")
             if t == "error" and (rid is None or ev.get("id") in (None, rid)):
                 raise WorkerError("worker_error", ev.get("message", "error"), ev.get("traceback", ""))
             if t in expect:
                 return ev
             # события других запросов (запоздалые) пропускаем
+
+    async def _exit_code(self) -> int | None:
+        """Код завершения: после закрытия stdout процесс мог ещё не успеть завершиться — чуть подождём, чтобы не писать `None`."""
+        if self.proc is None:
+            return None
+        try:
+            return await asyncio.wait_for(self.proc.wait(), 3)
+        except asyncio.TimeoutError:
+            return None
 
     async def request(self, msg: dict[str, Any], expect: set[str], timeout: float | None = None) -> dict[str, Any]:
         """Отправить команду и дождаться ответа. Отмена задачи или таймаут убивают воркер (прервать Docling иначе нельзя)."""
@@ -124,7 +149,7 @@ class DoclingWorker:
                 await self.kill()
                 raise
             except WorkerError as exc:
-                if exc.code in ("timeout", "worker_died"):
+                if exc.code in ("timeout", "worker_died", "protocol_error"):
                     await self.kill()
                 raise
             except (BrokenPipeError, ConnectionResetError) as exc:

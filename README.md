@@ -16,7 +16,7 @@ Start.bat --quit    :: остановить уже запущенную прог
 ```
 
 `--demo` поднимает заглушки Ollama и Docling (моделей и GPU не нужно); данные демо лежат в `data\demo`. Без `--demo` программа работает с реальной Ollama (адрес в настройках).
-Закрытие окна: диалог «закрыть полностью» / «только окно, работать в фоне» (вернуть: `Start.bat` или Enter в консоли).
+`Start.bat` запускает программу **без окна консоли** (его нельзя закрыть случайно); с консолью — `Start.bat --console`. Закрытие окна: диалог «закрыть полностью» / «только окно, работать в фоне» (вернуть окно: повторный `Start.bat`; выйти: кнопка «Выход» или `Start.bat --quit`).
 Параметры: `--window auto|pywebview|app|browser`, `--no-window`, `--idle-exit N`, `--port N`, `--data-dir PATH`.
 
 Проверка окружения (пришлите `data\verify_report.txt`): `python tools\verify_env.py --docling-python <python.exe Docling>` — подробности в `VERIFY_ON_PC.md`.

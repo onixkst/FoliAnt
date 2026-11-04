@@ -737,3 +737,50 @@ async def test_service_available_vram_uses_gpu_index_and_manual(svc_env):
     svc_env.settings.overrides["gpu.manual_vram_gb"] = 8
     assert (await svc_env.available_vram_mb(ps=[]))[0] == 8192
     await svc_env.aclose()
+
+
+async def test_ollama_serve_breaks_away_from_job_only_when_it_must_survive(svc_env, tmp_path, monkeypatch):
+    """Если «Останавливать Ollama при выходе» выключено, сервер запускается вне задания «убить всех при выходе»."""
+    import app.ollama.service as svc_mod
+    seen = []
+
+    class FakeProc:
+        returncode = None
+        pid = 1
+
+        def poll(self): return None
+
+    def fake_popen(cmd, **kw):
+        seen.append(kw)
+        if seen[-1].get("fail_breakaway") or len(seen) == 1 and BREAKAWAY_DENIED[0]:
+            raise OSError("access denied")
+        return FakeProc()
+
+    BREAKAWAY_DENIED = [False]
+    monkeypatch.setattr(svc_mod.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(svc_mod.platform_win, "hidden_popen_kwargs", lambda breakaway=False: {"creationflags": 1 if breakaway else 0})
+    exe = tmp_path / "ollama"
+    exe.write_text("x")
+    svc_env.settings.overrides.update({"ollama.url": "http://127.0.0.1:1", "ollama.exe": str(exe), "ollama.stop_on_exit": False})
+
+    async def never_up():
+        return {"state": "down", "url": "", "exe": str(exe), "started_by_app": False, "can_start": True}
+
+    monkeypatch.setattr(svc_env, "status", never_up)
+    with pytest.raises(OllamaError):
+        await svc_env.start_server(wait_s=0.3)
+    assert seen[0]["creationflags"] == 1 and seen[0]["cwd"]                    # вне задания; рабочая папка — не папка программы
+    svc_env._proc = None
+    seen.clear()
+    BREAKAWAY_DENIED[0] = True                                                  # система запретила выход из задания → запасной вариант
+    with pytest.raises(OllamaError):
+        await svc_env.start_server(wait_s=0.3)
+    assert [k["creationflags"] for k in seen] == [1, 0]
+    svc_env._proc = None
+    seen.clear()
+    BREAKAWAY_DENIED[0] = False
+    svc_env.settings.overrides["ollama.stop_on_exit"] = True
+    with pytest.raises(OllamaError):
+        await svc_env.start_server(wait_s=0.3)
+    assert seen[0]["creationflags"] == 0                                        # по умолчанию сервер умирает вместе с программой
+    await svc_env.aclose()

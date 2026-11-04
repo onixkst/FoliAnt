@@ -199,3 +199,53 @@ def test_read_env_vars_process_and_windows_registry():
                    "OLLAMA_NUM_PARALLEL": {"value": "2", "source": "user"},
                    "OLLAMA_MODELS": {"value": r"D:\Модели", "source": "machine"}}
     assert pw.read_env_vars("OLLAMA_", environ={"OLLAMA_X": "1"}, windows=False) == {"OLLAMA_X": {"value": "1", "source": "process"}}
+
+
+def test_job_object_kill_on_close_calls_in_order(as_windows):
+    calls = []
+
+    class K32:
+        def CreateJobObjectW(self, a, b):
+            calls.append("create")
+            return 77
+
+        def SetInformationJobObject(self, job, cls, ref, size):
+            calls.append(("set", job, cls, size))
+            info = ref._obj
+            calls.append(("flags", info.BasicLimitInformation.LimitFlags))
+            return 1
+
+        def GetCurrentProcess(self):
+            return -1
+
+        def AssignProcessToJobObject(self, job, proc):
+            calls.append(("assign", job, proc))
+            return 1
+
+    assert pw.kill_children_on_exit(kernel32=K32()) is True
+    assert calls[0] == "create" and calls[1][0] == "set" and calls[1][1] == 77 and calls[1][2] == 9
+    assert calls[1][3] > 100                                                  # размер структуры JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+    assert calls[2] == ("flags", pw.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | pw.JOB_OBJECT_LIMIT_BREAKAWAY_OK)
+    assert calls[3] == ("assign", 77, -1)                                     # ТЕКУЩИЙ процесс помещён в задание
+
+
+@pytest.mark.parametrize("fail_at", ["create", "set", "assign"])
+def test_job_object_failures_are_not_fatal(as_windows, fail_at):
+    class K32:
+        def CreateJobObjectW(self, a, b): return 0 if fail_at == "create" else 5
+        def SetInformationJobObject(self, *a): return 0 if fail_at == "set" else 1
+        def GetCurrentProcess(self): return -1
+        def AssignProcessToJobObject(self, *a): return 0 if fail_at == "assign" else 1
+
+    assert pw.kill_children_on_exit(kernel32=K32()) is False
+
+
+def test_job_object_noop_on_posix(monkeypatch):
+    monkeypatch.setattr(pw.sys, "platform", "linux")
+    assert pw.kill_children_on_exit() is False
+
+
+def test_breakaway_flag_only_on_request(as_windows, monkeypatch):
+    monkeypatch.setattr(subprocess, "STARTUPINFO", type("SI", (), {"dwFlags": 0, "wShowWindow": 1}), raising=False)
+    assert not pw.hidden_popen_kwargs()["creationflags"] & pw.CREATE_BREAKAWAY_FROM_JOB
+    assert pw.hidden_popen_kwargs(breakaway=True)["creationflags"] & pw.CREATE_BREAKAWAY_FROM_JOB

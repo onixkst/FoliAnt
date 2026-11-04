@@ -5,6 +5,7 @@ import asyncio
 import os
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -109,9 +110,15 @@ class OllamaService:
             raise OllamaError("exe_not_found", "ollama не найдена: укажите путь в настройках")
         if self.started_by_app:
             raise OllamaError("already_starting", "сервер уже запускается")
-        self._proc = subprocess.Popen([exe, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                      stderr=subprocess.DEVNULL, env=self.server_env(),
-                                      **platform_win.hidden_popen_kwargs())
+        survive = not self.settings.get("ollama.stop_on_exit")      # сервер должен пережить программу → вне задания «убить всё»
+        popen_args = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.server_env(),
+                          cwd=tempfile.gettempdir())
+        try:
+            self._proc = subprocess.Popen([exe, "serve"], **popen_args, **platform_win.hidden_popen_kwargs(breakaway=survive))
+        except OSError:
+            if not survive:
+                raise
+            self._proc = subprocess.Popen([exe, "serve"], **popen_args, **platform_win.hidden_popen_kwargs())
         deadline = time.monotonic() + wait_s
         while time.monotonic() < deadline:
             if self._proc.poll() is not None:
