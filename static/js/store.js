@@ -15,6 +15,7 @@ export const state = {
   rev: 0,                  // растёт при смене языка: перерисовать всё
   help: null,              // id открытой справки
   picker: null,            // состояние выбора файлов
+  docling: null,           // { status, spec, docs }
   modelsData: null,        // ответ /api/models
   gpu: null,               // ответ /api/gpu
   paramsSpec: null,        // /api/params/spec

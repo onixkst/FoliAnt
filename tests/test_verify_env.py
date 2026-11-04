@@ -114,6 +114,27 @@ def test_verify_env_dump_samples(fake_ollama, tmp_path):
     assert all(len(v) == 8 for v in emb["embeddings"])               # векторы обрезаны: образец компактный
 
 
+def test_verify_env_docling_convert_with_fake_worker(tmp_path):
+    import verify_env
+    verify_env.RESULTS.clear()
+    os.environ["FAKE_DOCLING_OPTS"] = json.dumps({"delay_per_page": 0})
+    try:
+        verify_env.check_docling_convert(sys.executable, None, worker=str(ROOT / "tools" / "fake_docling_worker.py"))
+    finally:
+        del os.environ["FAKE_DOCLING_OPTS"]
+    res = {r["code"]: r for r in verify_env.RESULTS}
+    assert res["V38"]["status"] == "OK" and res["V39"]["status"] == "OK", res
+    assert "['2', '3']" in res["V38"]["detail"] and "['6']" in res["V38"]["detail"]
+
+
+def test_verify_env_docling_convert_reports_wrong_numbering(tmp_path, monkeypatch):
+    import verify_env
+    verify_env.RESULTS.clear()
+    monkeypatch.setenv("FAKE_DOCLING_OPTS", json.dumps({"delay_per_page": 0, "page_range": False}))     # воркер игнорирует диапазон
+    verify_env.check_docling_convert(sys.executable, None, worker=str(ROOT / "tools" / "fake_docling_worker.py"))
+    assert {r["code"]: r["status"] for r in verify_env.RESULTS}["V38"] == "FAIL"
+
+
 def test_verify_env_reports_ollama_down_without_crashing(tmp_path):
     import verify_env
     verify_env.RESULTS.clear()

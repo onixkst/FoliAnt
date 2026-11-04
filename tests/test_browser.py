@@ -53,3 +53,16 @@ def test_e2e_m1_models_page(tmp_path):
         assert r.returncode == 0 and "E2E M1 OK" in r.stdout, r.stdout + r.stderr
     finally:
         srv.stop()
+
+
+def test_e2e_m2_docling_page(tmp_path):
+    node, env = _node_env()
+    cfg = AppConfig(data_dir=tmp_path / "demo", demo=True)
+    srv = ServerThread(cfg)
+    srv.start()
+    try:
+        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_m2.js"), srv.url, str(DATA / "pdf")],
+                           env=env, capture_output=True, text=True, timeout=240)
+        assert r.returncode == 0 and "E2E M2 OK" in r.stdout, r.stdout + r.stderr
+    finally:
+        srv.stop()

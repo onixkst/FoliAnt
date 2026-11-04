@@ -96,6 +96,7 @@ def test_dynamic_key_families_exist():
     from app.core.settings import DEFINITIONS
     from app.core.tasks import FINAL_STATES, ACTIVE_STATES
     from app.core.warnings import CATALOG
+    from app.docling.options import OPTION_DEFS
     from app.ollama.params import PARAM_DEFS
     from app.ollama import params as P
     families = {
@@ -125,6 +126,17 @@ def test_dynamic_key_families_exist():
         "vram.level.{}": ["green", "yellow", "red", "unknown"],
         "fix.{}": ["set_param", "start_ollama", "unload_models", "open_page.models"],
         "param.{}": [d.key for d in PARAM_DEFS],
+        "docling.check.{}": ["python", "docling", "torch", "cuda", "artifacts", "ocr", "formats", "page_range", "page_no", "offline"],
+        "docling.hint.{}": ["docling", "torch", "cuda", "artifacts", "ocr", "page_range", "page_no", "offline"],
+        "docling.python_{}": ["setting", "auto", "missing", "configured_missing"],
+        "docling.state.{}": ["new", "done", "changed", "md_newer"],
+        "docling.quality.{}": ["green", "yellow", "red", "n_a"],
+        "docling.flag.{}": ["empty", "near_empty", "below_median", "garbage", "ok"],
+        "docopt.group.{}": ["ocr", "accel", "tables", "enrich", "images", "output", "job"],
+        "docopt.engine.{}": ["auto", "easyocr", "rapidocr", "tesseract", "tesseract_cli", "ocrmac"],
+        "docopt.{}": [d.key for d in OPTION_DEFS],
+        "stage.docling.{}": ["prepare", "convert", "save"],
+        "fix.open_page.{}": ["models", "settings"],
     }
     missing = [pattern.format(v) for pattern, values in families.items() for v in values
                if pattern.format(v) not in ru or pattern.format(v) not in en]
@@ -150,7 +162,10 @@ def test_dynamic_key_families_exist():
                     ("OLLAMA_NUM_PARALLEL", "num_parallel"), ("OLLAMA_MAX_LOADED_MODELS", "max_loaded_models"),
                     ("OLLAMA_MODELS", "models_dir")):
         assert var in P.SERVER_ENV and hk in helps, var
-    for hk in ("preset", "advanced", "vram_estimate", "manual_vram", "kind"):
+    for hk in ("preset", "advanced", "vram_estimate", "manual_vram", "kind", "docling_check", "docling_models", "docling_offline",
+               "quality_report", "bind_sources", "do_ocr", "ocr_engine", "ocr_langs", "force_full_page_ocr", "accelerator", "tables",
+               "formulas_code", "pictures", "images_scale", "output_formats", "doc_timeout", "name_template", "portion_pages",
+               "skip_existing", "on_error", "unload_ollama", "recursive"):
         assert hk in helps, hk
     for unit in ("windows", "pages", "files", "chunks", "items"):
         assert f"unit.{unit}.other" in ru and f"unit.{unit}.other" in en

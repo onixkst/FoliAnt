@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..docling import options as DO
 from ..ollama import params as P
 from .db import Database, dumps, loads
 from .events import EventBus
@@ -78,6 +79,14 @@ DEFINITIONS: tuple[SettingDef, ...] = (
     SettingDef("vram.kv_cache_type", "enum", "f16", "models", options=("f16", "q8_0", "q4_0"), hidden=True),
     SettingDef("vram.parallel", "int", 1, "models", min=1, max=64, hidden=True),
     SettingDef("docling.python", "str", "", "paths"),
+    SettingDef("docling.artifacts_path", "str", "", "paths"),
+    SettingDef("docling.output_dir", "str", "", "paths"),
+    SettingDef("docling.offline", "bool", True, "paths"),
+    SettingDef("docling.keep_warm_min", "int", 10, "paths", min=0, max=240),
+    SettingDef("quality.min_chars", "int", 30, "tasks", min=0, max=1000),
+    SettingDef("quality.median_ratio", "float", 0.2, "tasks", min=0.0, max=1.0),
+    SettingDef("docling.worker", "str", "", "paths", hidden=True),
+    SettingDef("docling.options", "json", dict(DO.DEFAULTS), "models", hidden=True, validator=DO.validate_options),
 )
 BY_KEY = {d.key: d for d in DEFINITIONS}
 

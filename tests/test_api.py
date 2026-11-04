@@ -130,7 +130,8 @@ def test_demo_task_not_registered_without_demo_or_dev(tmp_path):
     cfg = AppConfig(data_dir=tmp_path / "d")
     with TestClient(create_app(cfg), base_url="http://127.0.0.1") as c:
         c.cookies.set(COOKIE_NAME, cfg.token)
-        assert c.get("/api/task-kinds").json()["kinds"] == []
+        kinds = {k["kind"] for k in c.get("/api/task-kinds").json()["kinds"]}
+        assert "demo.fake" not in kinds and {"docling.convert", "docling.redo_pages"} <= kinds     # демо-вид — только в demo/dev
         assert c.post("/api/tasks", json={"kind": "demo.fake"}).status_code == 404
 
 

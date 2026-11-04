@@ -11,13 +11,15 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from . import APP_NAME, __version__
-from .api import app_api, fs_api, ollama_api, settings_api, system, tasks_api
+from .api import app_api, docling_api, fs_api, ollama_api, settings_api, system, tasks_api
 from .config import AppConfig
 from .core.db import Database
 from .core.events import EventBus
 from .core.settings import SettingsStore
 from .core.tasks import ACTIVE_STATES, TaskManager
 from .demo import DemoRuntime
+from .docling import tasks as docling_tasks
+from .docling.service import DoclingService
 from .ollama.service import OllamaService
 from .demo import task as demo_task
 from .security import SecurityMiddleware
@@ -50,7 +52,11 @@ def create_app(cfg: AppConfig) -> FastAPI:
         if cfg.demo or cfg.dev:
             tasks.register(demo_task.KIND)
         ollama = OllamaService(settings)
-        app.state.svc = Services(cfg=cfg, db=db, bus=bus, settings=settings, tasks=tasks, ollama=ollama, demo=demo)
+        docling = DoclingService(settings, db, cfg.data_dir)
+        docling.ollama = ollama                      # для выгрузки моделей Ollama перед конвертацией на GPU
+        app.state.svc = Services(cfg=cfg, db=db, bus=bus, settings=settings, tasks=tasks, ollama=ollama, docling=docling, demo=demo)
+        tasks.register(docling_tasks.convert_kind(docling))
+        tasks.register(docling_tasks.redo_kind(docling))
         await tasks.start()
         watcher = asyncio.create_task(_idle_watcher(app, cfg, bus, tasks))
         try:
@@ -59,6 +65,7 @@ def create_app(cfg: AppConfig) -> FastAPI:
             watcher.cancel()
             bus.close_all()
             await tasks.stop()
+            await docling.shutdown()
             await ollama.shutdown()
             if demo is not None:
                 await asyncio.to_thread(demo.stop)
@@ -75,6 +82,7 @@ def create_app(cfg: AppConfig) -> FastAPI:
     app.include_router(fs_api.router, prefix="/api")
     app.include_router(app_api.router, prefix="/api")
     app.include_router(ollama_api.router, prefix="/api")
+    app.include_router(docling_api.router, prefix="/api")
     app.mount("/", StaticFiles(directory=cfg.static_dir, html=True), name="static")
     app.add_middleware(SecurityMiddleware, token=cfg.token)
     return app

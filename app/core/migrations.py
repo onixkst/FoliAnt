@@ -62,4 +62,21 @@ MIGRATIONS: list[str] = [
         used REAL NOT NULL
     );
     """,
+    # --- M2: Docling ---------------------------------------------------------
+    """
+    CREATE TABLE docs (
+        id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+        md_path               TEXT NOT NULL UNIQUE,
+        src_path              TEXT,
+        sha256                TEXT,
+        src_size              INTEGER,
+        src_mtime             REAL,
+        pages                 INTEGER,
+        paginated             INTEGER NOT NULL DEFAULT 1,
+        converted_at          REAL,
+        docling_settings_json TEXT NOT NULL DEFAULT '{}',
+        quality_json          TEXT NOT NULL DEFAULT '{}'
+    );
+    CREATE INDEX idx_docs_src ON docs(src_path);
+    """,
 ]

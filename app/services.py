@@ -9,6 +9,7 @@ from .core.db import Database
 from .core.events import EventBus
 from .core.settings import SettingsStore
 from .core.tasks import TaskManager
+from .docling.service import DoclingService
 from .ollama.service import OllamaService
 
 
@@ -20,5 +21,6 @@ class Services:
     settings: SettingsStore
     tasks: TaskManager
     ollama: OllamaService
+    docling: DoclingService
     demo: Any = None                         # DemoRuntime | None
     ui_activity: dict = field(default_factory=dict)

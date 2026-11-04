@@ -38,7 +38,8 @@ class DemoRuntime:
             self.stop()
             raise RuntimeError("fake_ollama did not start") from exc
         self.ollama_url = f"http://127.0.0.1:{info['port']}"
-        return {"ollama.url": self.ollama_url, "docling.python": sys.executable}
+        return {"ollama.url": self.ollama_url, "docling.python": sys.executable, "docling.worker": str(self.worker_path),
+                "docling.offline": False}
 
     def info(self) -> dict[str, Any]:
         return {"ollama_url": self.ollama_url, "docling_worker": str(self.worker_path)}

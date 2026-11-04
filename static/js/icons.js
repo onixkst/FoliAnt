@@ -30,6 +30,7 @@ const P = {
   bolt: html`<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>`,
   power: html`<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>`,
   window: html`<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/>`,
+  down: html`<polyline points="6 9 12 15 18 9"/>`,
   trash: html`<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>`,
 };
 

@@ -43,6 +43,10 @@ CATALOG: dict[str, WarnDef] = {
     "DISK_LOW": WarnDef("warn", "M2"),
     # дополнительные коды (не из таблицы ТЗ, но нужны для явных сообщений)
     "VRAM_ESTIMATE_OFF": WarnDef("info", "M1"),
+    "DOCLING_NO_PAGE_RANGE": WarnDef("info", "M2"),
+    "DOCLING_NO_PAGE_NO": WarnDef("info", "M2"),
+    "DOCLING_OPTION_IGNORED": WarnDef("info", "M2"),
+    "DOCLING_FILE_FAILED": WarnDef("warn", "M2"),
     "DEMO_NOTICE": WarnDef("warn", "M0"),
 }
 LEVEL_ORDER = {"error": 0, "warn": 1, "info": 2}

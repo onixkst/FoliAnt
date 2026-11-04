@@ -381,6 +381,55 @@ def check_docling(py: str, artifacts: str | None) -> None:
         record("V37", "Docling: папка моделей (artifacts_path)", SKIP, "не указана (--artifacts)")
 
 
+def check_docling_convert(py: str, artifacts: str | None, worker: str | None = None) -> None:
+    """Настоящая конвертация маленького тестового PDF через воркер: проверяет page_range и оригинальную нумерацию страниц.
+
+    V38 — без OCR (нужны только модели раскладки); V39 — с OCR по умолчанию (ru, en). Первый запуск может идти минуты.
+    """
+    pdf = ROOT / "tests" / "data" / "pdf" / "ru_manual.pdf"
+    worker = worker or str(ROOT / "workers" / "docling_worker.py")
+    env = {**os.environ, "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+    for code, title, extra in (("V38", "Docling: конвертация PDF порциями (без OCR), нумерация страниц", {"do_ocr": False, "do_tables": False}),
+                               ("V39", "Docling: конвертация PDF с OCR (ru, en)", {"do_ocr": True, "ocr_engine": "easyocr", "ocr_langs": ["ru", "en"]})):
+        opts = {**extra, **({"artifacts_path": artifacts} if artifacts else {})}
+        t0 = time.time()
+        p = subprocess.Popen([py, worker], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             encoding="utf-8", env=env)
+        try:
+            def rpc(msg: dict) -> dict:
+                p.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
+                p.stdin.flush()
+                return json.loads(p.stdout.readline())
+
+            json.loads(p.stdout.readline())      # hello
+            init = rpc({"cmd": "init", "options": opts})
+            if init.get("type") != "initialized":
+                record(code, title, FAIL, f"init: {init.get('message') or init}")
+                continue
+            a = rpc({"cmd": "convert", "id": "a", "path": str(pdf), "pages": [2, 3]})
+            b = rpc({"cmd": "convert", "id": "b", "path": str(pdf), "pages": [6, 6]})
+            if a.get("type") == "error" or b.get("type") == "error":
+                err = a if a.get("type") == "error" else b
+                record(code, title, FAIL, f"{err.get('message')}\n{(err.get('traceback') or '')[-400:]}")
+                continue
+            ka, kb = sorted(a["markdown_by_page"], key=int), sorted(b["markdown_by_page"], key=int)
+            p2, p6 = a["markdown_by_page"].get("2", ""), b["markdown_by_page"].get("6", "")
+            ok = ka == ["2", "3"] and kb == ["6"] and "REG_0x1F" in p2 and "Гарантий" in p6
+            record(code, title, OK if ok else FAIL,
+                   f"страницы порции [2,3] → {ka}, порции [6,6] → {kb}; REG_0x1F на стр. 2: {'REG_0x1F' in p2}; «Гарантий» на стр. 6: {'Гарантий' in p6}; "
+                   f"символов {a['stats']['chars_by_page']} / {b['stats']['chars_by_page']}; {time.time() - t0:.0f} с; "
+                   f"page_range={init['capabilities'].get('page_range')}; не применено: {init.get('ignored_options')}")
+        except Exception as exc:  # noqa: BLE001
+            record(code, title, FAIL, f"{type(exc).__name__}: {exc}")
+        finally:
+            try:
+                p.stdin.write('{"cmd":"shutdown"}\n')
+                p.stdin.flush()
+                p.wait(timeout=30)
+            except Exception:  # noqa: BLE001
+                p.kill()
+
+
 # ------------------------------------------------------------------------------------
 def render() -> str:
     marks = {OK: "[ OK ]", WARN: "[WARN]", FAIL: "[FAIL]", SKIP: "[skip]"}
@@ -399,6 +448,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     ap.add_argument("--docling-python", help="python.exe окружения Docling")
     ap.add_argument("--artifacts", help="папка моделей Docling (artifacts_path)")
+    ap.add_argument("--docling-convert", action="store_true",
+                    help="выполнить настоящую конвертацию тестового PDF (V38, V39): проверка порций страниц и нумерации; может занять минуты")
+    ap.add_argument("--worker", help="путь к воркеру (для проверки заглушкой)")
     ap.add_argument("--skip-ollama", action="store_true")
     ap.add_argument("--skip-server", action="store_true", help="не запускать пробный сервер DocLens")
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "verify_report")
@@ -415,6 +467,8 @@ def main(argv: list[str] | None = None) -> int:
         check_ollama(a.ollama_url)
     if a.docling_python:
         check_docling(a.docling_python, a.artifacts)
+        if a.docling_convert:
+            check_docling_convert(a.docling_python, a.artifacts, a.worker)
     else:
         record("V30", "Docling", SKIP, "не указан --docling-python (путь к python.exe окружения Docling)")
     text = render()

@@ -221,5 +221,191 @@
     "less": "—",
     "recommend": "For multilingual documents choose a multilingual embedding model (e.g. bge-m3).",
     "when": "If the kind is detected wrongly, fix it with the button in the table."
+  },
+  "do_ocr": {
+    "title": "OCR — text recognition",
+    "what": "Recognizes text on image pages and in scans.",
+    "more": "On: scans are read, but conversion is slower.",
+    "less": "Off: faster for digital PDFs, but scans stay without text.",
+    "recommend": "Turn it on for scans; for ordinary PDFs with a text layer you can turn it off.",
+    "when": "If many pages come out empty after conversion — turn OCR on or redo those pages with forced OCR."
+  },
+  "ocr_engine": {
+    "title": "OCR engine",
+    "what": "EasyOCR (good with Russian and English, can use the GPU), Tesseract (light, needs language files), RapidOCR (fast, ONNX), OcrMac (macOS only), “auto” — Docling decides. Only installed ones are available.",
+    "more": "—",
+    "less": "—",
+    "recommend": "EasyOCR — as in your original script.",
+    "when": "Change it if EasyOCR reads your documents badly or runs slowly.",
+    "todo_verify": "RapidOCR and “auto” language codes are passed as iso:xx; behaviour depends on the Docling version."
+  },
+  "ocr_langs": {
+    "title": "OCR languages",
+    "what": "Which languages the text in the documents is written in.",
+    "more": "More languages — slower and a higher risk of recognition errors.",
+    "less": "Fewer languages — faster and more accurate, but a foreign language will not be recognized.",
+    "recommend": "Pick only what you need. Russian and English by default.",
+    "when": "If the documents contain another language add it (ISO code, e.g. de, fr).",
+    "todo_verify": "If the engine has no model for a language Docling does not substitute it silently but raises an error: the app warns beforehand."
+  },
+  "force_full_page_ocr": {
+    "title": "Re-recognize all pages",
+    "what": "Recognize every page as an image, ignoring the PDF's built-in text layer.",
+    "more": "On: slower but helps when the built-in layer is broken (garbled text).",
+    "less": "Off: the built-in text is used, OCR only for images.",
+    "recommend": "Usually off; turn on selectively via “Redo selected pages”.",
+    "when": "When the PDF text layer is damaged or pages are scans with an invisible bad layer.",
+    "todo_verify": "Newer Docling versions replaced the parameter by mode=OcrMode.FULL_PAGE — the app picks the right way itself."
+  },
+  "accelerator": {
+    "title": "Device and threads",
+    "what": "What Docling computes on: auto, CPU or graphics card (CUDA); the number of CPU threads.",
+    "more": "CUDA is faster but shares video memory with the Ollama model.",
+    "less": "CPU is slower but does not interfere with Ollama.",
+    "recommend": "On your cards the GPU is faster; the app can unload Ollama models before conversion.",
+    "when": "Pick CPU if the video memory is needed by other programs.",
+    "recommend_8gb": "On 8 GB Docling and a model together do not fit — keep unloading Ollama models on.",
+    "recommend_12gb": "On 12 GB a small Ollama model and Docling sometimes fit together, but unloading is safer."
+  },
+  "tables": {
+    "title": "Tables and mode",
+    "what": "Table structure recognition. “Accurate” keeps the structure better, “fast” is faster.",
+    "more": "Accurate: fewer errors in complex tables, slower.",
+    "less": "Fast: faster, possible errors in complex tables.",
+    "recommend": "For technical documentation with tables — accurate.",
+    "when": "Turn it off if there are no tables and you need speed."
+  },
+  "formulas_code": {
+    "title": "Formulas and code",
+    "what": "Additional recognition of formulas and code blocks.",
+    "more": "More useful for scientific and technical texts but noticeably slower and needs models.",
+    "less": "Without them formulas stay as they are in the text.",
+    "recommend": "Off by default.",
+    "when": "Turn on for documents with formulas.",
+    "todo_verify": "Needs extra models in the artifacts folder (code/formula)."
+  },
+  "pictures": {
+    "title": "Picture classification and description",
+    "what": "Detects the type of pictures and describes them with a separate model.",
+    "more": "Picture descriptions land in the Markdown, but this is very heavy.",
+    "less": "Without them pictures are skipped.",
+    "recommend": "Off by default; picture description is a separate heavy model.",
+    "when": "Only if pictures matter for search.",
+    "todo_verify": "May need to download a model from the network; in offline mode it will not work without a local copy."
+  },
+  "images_scale": {
+    "title": "Image scale",
+    "what": "How much page images are scaled for recognition; keeping page images.",
+    "more": "Better OCR of small text, but more memory and time.",
+    "less": "Less memory, faster, worse small text.",
+    "recommend": "1.0 for ordinary documents; 1.5–2.0 for small fonts.",
+    "when": "If OCR confuses small text."
+  },
+  "output_formats": {
+    "title": "Output formats",
+    "what": "Markdown is required for search; JSON, HTML, text and doctags are saved next to it optionally.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Markdown is enough.",
+    "when": "The other formats serve other tasks. If you pick them, documents are converted whole instead of in portions (progress per file)."
+  },
+  "doc_timeout": {
+    "title": "Per-document timeout",
+    "what": "Maximum time per document after which conversion of this file is aborted.",
+    "more": "Longer: heavy files finish, but a hung file holds the queue longer.",
+    "less": "Shorter: hung files are cut off sooner, but heavy files fail.",
+    "recommend": "Empty — no limit (a separate safety timeout applies to page portions).",
+    "when": "If a single file “hangs” the whole batch."
+  },
+  "name_template": {
+    "title": "File name template",
+    "what": "How the result is named. Default {path}: the path relative to the selected folder joined with __ (folder__subfolder__file.md), as in the original script.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Keep the default: the binding of Markdown to sources depends on this format.",
+    "when": "Available: {path}, {stem}, {ext}, {parent}, {root}. Equal names get an extension suffix."
+  },
+  "portion_pages": {
+    "title": "Page portion",
+    "what": "A file is converted in portions of N pages; after each one it is written, progress updates and pause is possible.",
+    "more": "Larger portion: less overhead but rarer pause and progress updates.",
+    "less": "Smaller portion: more frequent progress and a precise pause, but more overhead.",
+    "recommend": "10 by default; 0 — the whole document.",
+    "when": "If Docling complains about portions or you need maximum speed on small files.",
+    "todo_verify": "Page numbering with portions is verified on your Docling version (VERIFY_ON_PC)."
+  },
+  "skip_existing": {
+    "title": "Skip finished files",
+    "what": "If the Markdown already exists and the source has not changed, the file is skipped (as in the original script).",
+    "more": "—",
+    "less": "Off: all selected files are converted again.",
+    "recommend": "On — an interrupted conversion can simply be started again.",
+    "when": "Turn off to reconvert with different settings."
+  },
+  "on_error": {
+    "title": "On a file error",
+    "what": "What to do if one file fails to convert.",
+    "more": "“Stop” — the task fails on the first error.",
+    "less": "“Skip” — the error is recorded, other files continue, failed ones can be retried at the end.",
+    "recommend": "Skip.",
+    "when": "Stop — if errors mean an environment problem rather than a bad file."
+  },
+  "unload_ollama": {
+    "title": "Unload Ollama models",
+    "what": "Unload Ollama models from video memory before conversion on the GPU.",
+    "more": "On: Docling gets all the video memory and does not clash with Ollama.",
+    "less": "Off: video memory shortage and slowdown are possible.",
+    "recommend": "Keep it on if the device is auto or CUDA.",
+    "when": "Turn off only if conversion runs on the CPU.",
+    "recommend_8gb": "Must stay on: Docling and a model do not fit together on 8 GB.",
+    "recommend_12gb": "Better keep it on; on 12 GB a small model sometimes fits."
+  },
+  "recursive": {
+    "title": "Include subfolders",
+    "what": "Search for documents in nested folders too.",
+    "more": "—",
+    "less": "—",
+    "recommend": "On for folders with a complex structure.",
+    "when": "Turn off if you need only top-level files."
+  },
+  "docling_check": {
+    "title": "Installation check",
+    "what": "Starts the Docling worker with the chosen interpreter and checks: versions, torch and CUDA, the models folder, OCR engines and languages, formats and the version's capabilities.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Press “Check” after changing the interpreter or updating Docling.",
+    "when": "“Trial initialization” really loads the models offline: you see whether they are enough to work without internet."
+  },
+  "docling_models": {
+    "title": "Docling models folder",
+    "what": "A folder with pre-downloaded models (layout, tables, OCR) for working without internet.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Usually ~/.cache/docling/models; download with: docling-tools models download.",
+    "when": "If conversion asks for models from the network."
+  },
+  "docling_offline": {
+    "title": "Offline mode",
+    "what": "Forbids Docling and its libraries to download models from the network (HF_HUB_OFFLINE=1, TRANSFORMERS_OFFLINE=1).",
+    "more": "On: nothing is downloaded; local models are required.",
+    "less": "Off: missing models may be downloaded from the internet.",
+    "recommend": "On (default).",
+    "when": "Turn off only for the first model download."
+  },
+  "quality_report": {
+    "title": "Quality report",
+    "what": "After conversion a per-page report is computed: pages without text, nearly empty (below the character threshold), with very little text (below a share of the document median), with “garbage” characters.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Traffic light: green — no issues; yellow — some suspicious pages; red — more than a third of the pages.",
+    "when": "Mark pages that really have no text as fine. Redo the others with forced OCR."
+  },
+  "bind_sources": {
+    "title": "Binding sources",
+    "what": "Links Markdown files made earlier by the script to their source files by name (folder__subfolder__file.md ↔ folder/subfolder/file.pdf).",
+    "more": "—",
+    "less": "—",
+    "recommend": "Pick the root folder the script converted the documents from.",
+    "when": "If a source is not found or the name is ambiguous, page links stay textual."
   }
 }
