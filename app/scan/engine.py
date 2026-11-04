@@ -85,6 +85,18 @@ class DocPlan:
     bad_utf8: bool = False
 
 
+async def gather_or_cancel(coros: list) -> list:
+    """Как `asyncio.gather`, но при первой ошибке (или отмене) остальные запросы отменяются и дожидаются — фоновых хвостов не остаётся."""
+    tasks = [asyncio.ensure_future(c) for c in coros]
+    try:
+        return await asyncio.gather(*tasks)
+    except BaseException:
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
+
+
 def median_cpt(samples: list[float], default: float) -> float:
     return statistics.median(samples) if samples else default
 
@@ -137,7 +149,10 @@ class ScanRun:
     async def prepare(self) -> list[Path]:
         ctx, so = self.ctx, self.so
         ctx.stage("prepare")
-        await self.ollama.models(refresh=True)
+        try:
+            await self.ollama.models(refresh=True)
+        except OllamaDown as exc:
+            raise TaskInterrupted("ollama_down", str(exc)) from exc
         for name in {self.llm, self.llm_final}:
             if self.ollama.catalog.get(name) is None:
                 raise ScanError(f"model not found: {name}")
@@ -309,7 +324,7 @@ class ScanRun:
             jobs = [(i, 0, s, e) for i, (s, e) in enumerate(base)]
         else:
             jobs = retry_jobs
-        found_first = False
+        found_first = so["first"] and retry_jobs is None and self.store.has_findings(ctx.task_id, plan.idx)   # находка уже была до остановки
         pending: list[tuple[int, int, int, int]] = []
         for job in jobs:
             idx, sub, s, e = job
@@ -330,9 +345,9 @@ class ScanRun:
             chunk = pending[i:i + step]
             i += step
             ctx.set_current(f"{plan.name}\n{chunk[0][0] + 1}/{total_w}")
-            ctx.stage("window", name=plan.name, n=chunk[0][0] + 1, total=total_w)
+            ctx.stage("scan", name=plan.name, n=chunk[0][0] + 1, total=total_w)
             ctx.stream_reset()
-            results = await asyncio.gather(*(self.do_window(plan, text, pager, bounds, j, total_w) for j in chunk))
+            results = await gather_or_cancel([self.do_window(plan, text, pager, bounds, j, total_w) for j in chunk])
             if so["first"] and "found" in results:
                 found_first = True
 
@@ -502,4 +517,7 @@ def scan_kind(ollama, db) -> TaskKind:
         except ScanError as exc:
             raise RuntimeError(str(exc)) from exc
 
-    return TaskKind(KIND, runner, "@task.search_scan", heavy=True, resumable=True, supports_retry_failed=True)
+    def full_restart(params: dict) -> dict:           # «Повторить» — полный новый скан; повтор отдельных окон делается отдельными действиями
+        return {k: v for k, v in params.items() if k not in ("retry", "only_keys")}
+
+    return TaskKind(KIND, runner, "@task.search_scan", heavy=True, resumable=True, supports_retry_failed=True, retry_params=full_restart)

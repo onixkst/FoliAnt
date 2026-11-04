@@ -333,6 +333,71 @@ def check_ollama(url: str) -> None:
         record("V24", "Ollama: /api/embed", SKIP, "эмбеддинг-модель не найдена: `ollama pull nomic-embed-text` и повторите")
 
 
+def check_ollama_scan(url: str, model: str | None) -> None:
+    """V40–V42 (M3): то, на что опирается полный скан и чего нельзя узнать без настоящей модели. Нужна загруженная LLM."""
+    url = url.rstrip("/")
+    try:
+        if not model:
+            tags = http(f"{url}/api/tags", timeout=10).get("models", [])
+            for m in tags:
+                caps = http(f"{url}/api/show", {"model": m["name"]}, timeout=30).get("capabilities")
+                if not caps or "completion" in caps:
+                    model = m["name"]
+                    break
+        if not model:
+            raise RuntimeError("LLM не найдена (`ollama pull qwen3:8b`)")
+    except Exception as exc:  # noqa: BLE001
+        for code in ("V40", "V41", "V42"):
+            record(code, "Ollama: проверки полного скана (пропущено)", SKIP, f"{type(exc).__name__}: {exc}")
+        return
+
+    def chat(text: str, ctx: int, predict: int = 8, think: bool | None = False, system: str = "Отвечай коротко."):
+        body: dict[str, Any] = {"model": model, "stream": False, "options": {"num_ctx": ctx, "temperature": 0.0, "num_predict": predict},
+                                "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}]}
+        if think is not None:
+            body["think"] = think
+        return http(f"{url}/api/chat", body, timeout=900)
+
+    ru = ("Узел связи предназначен для обмена данными между модулями измерения и контроллером. "
+          "Питание осуществляется от источника напряжением 5 В; потребляемый ток не превышает 120 мА. ")
+    try:
+        text = ru * 12
+        r = chat(f"Фрагмент:\n{text}\nСкажи: ок", 8192, 4)
+        dump("ollama_chat_prompt_eval.json", {k: v for k, v in r.items() if k != "message"})
+        n = int(r.get("prompt_eval_count") or 0)
+        chars = len(text) + len("Отвечай коротко.") + len("Фрагмент:\nСкажи: ок")
+        record("V40", f"Ollama ({model}): prompt_eval_count и символов на токен для русского текста",
+               OK if n > 0 else FAIL, f"{chars} симв. = {n} ток. → {chars / n:.2f} симв./ток." if n > 0
+               else f"prompt_eval_count нет в ответе; ключи: {sorted(r)} — калибровка окон в токенах невозможна")
+    except Exception as exc:  # noqa: BLE001
+        record("V40", "Ollama: prompt_eval_count", FAIL, f"{type(exc).__name__}: {exc}")
+    try:
+        big = ru * 80                                     # ≈ 2800 токенов при num_ctx 1024
+        r = chat(f"Фрагмент:\n{big}\nСкажи: ок", 1024, 4)
+        dump("ollama_chat_truncation.json", {k: v for k, v in r.items() if k != "message"})
+        n = int(r.get("prompt_eval_count") or 0)
+        if n <= 0:
+            record("V41", "Ollama: молчаливое усечение промпта", WARN, "prompt_eval_count нет — признак усечения определить нельзя")
+        elif 1024 * 0.9 <= n <= 1024 * 1.1:
+            record("V41", "Ollama: молчаливое усечение промпта", OK,
+                   f"промпт ≈ 2800 токенов при num_ctx 1024 → prompt_eval_count={n}: усечение есть и определяется (порог 97 % от num_ctx)")
+        else:
+            record("V41", "Ollama: молчаливое усечение промпта", WARN,
+                   f"prompt_eval_count={n} при num_ctx 1024 и промпте ≈ 2800 токенов: эта версия Ollama, похоже, не усекает "
+                   f"(или считает иначе) — признак «prompt_eval_count ≈ num_ctx» в ней не сработает; пришлите ollama_chat_truncation.json")
+    except Exception as exc:  # noqa: BLE001
+        record("V41", "Ollama: молчаливое усечение промпта", WARN, f"{type(exc).__name__}: {exc} (возможно, ошибка вместо усечения — тоже полезный результат)")
+    try:
+        r1 = chat("Сколько будет 2+2? Ответь числом.", 4096, 200, think=False, system="Отвечай коротко. /no_think")
+        c1 = (r1.get("message") or {}).get("content", "").strip()
+        th = (r1.get("message") or {}).get("thinking")
+        record("V42", f"Ollama ({model}): think=false и /no_think", OK if c1 and not th else WARN,
+               f"ответ={c1[:60]!r}; поле thinking {'есть (' + str(len(th)) + ' симв.)' if th else 'пусто'}"
+               + ("" if c1 else " — ответ пустой: модель потратила лимит на размышления?"))
+    except Exception as exc:  # noqa: BLE001
+        record("V42", "Ollama: think=false", WARN, f"{type(exc).__name__}: {exc} (модель может не поддерживать think — тогда он не передаётся)")
+
+
 # ------------------------------------- Docling ---------------------------------------
 def check_docling(py: str, artifacts: str | None) -> None:
     probe = ROOT / "tools" / "docling_probe.py"
@@ -453,6 +518,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--docling-convert", action="store_true",
                     help="выполнить настоящую конвертацию тестового PDF (V38, V39): проверка порций страниц и нумерации; может занять минуты")
     ap.add_argument("--worker", help="путь к воркеру (для проверки заглушкой)")
+    ap.add_argument("--scan-check", nargs="?", const="", default=None, metavar="МОДЕЛЬ",
+                    help="проверки Ollama для полного скана (V40–V42): символы на токен, молчаливое усечение, think; грузит модель, может занять минуты")
     ap.add_argument("--skip-ollama", action="store_true")
     ap.add_argument("--skip-server", action="store_true", help="не запускать пробный сервер DocLens")
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "verify_report")
@@ -467,6 +534,8 @@ def main(argv: list[str] | None = None) -> int:
         c_server()
     if not a.skip_ollama:
         check_ollama(a.ollama_url)
+        if a.scan_check is not None:
+            check_ollama_scan(a.ollama_url, a.scan_check or None)
     if a.docling_python:
         check_docling(a.docling_python, a.artifacts)
         if a.docling_convert:

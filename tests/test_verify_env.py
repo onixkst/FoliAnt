@@ -141,3 +141,26 @@ def test_verify_env_reports_ollama_down_without_crashing(tmp_path):
     verify_env.check_ollama("http://127.0.0.1:1")
     codes = {r["code"]: r["status"] for r in verify_env.RESULTS}
     assert codes["V20"] == "FAIL" and codes["V21"] == "SKIP"
+
+
+def test_verify_env_scan_checks_on_fake_ollama(fake_ollama):
+    """V40–V42: калибровка символ/токен, усечение (заглушка имитирует его флагом), think."""
+    import verify_env
+    from conftest import post_json
+    verify_env.RESULTS.clear()
+    verify_env.check_ollama_scan(fake_ollama, None)
+    res = {r["code"]: r for r in verify_env.RESULTS}
+    assert res["V40"]["status"] == "OK" and "симв./ток." in res["V40"]["detail"]
+    assert res["V41"]["status"] == "WARN" and "не усекает" in res["V41"]["detail"]          # заглушка без усечения
+    assert res["V42"]["status"] == "OK"
+    post_json(f"{fake_ollama}/__control", {"truncate": True})
+    verify_env.RESULTS.clear()
+    verify_env.check_ollama_scan(fake_ollama, "qwen3:8b")
+    assert {r["code"]: r["status"] for r in verify_env.RESULTS}["V41"] == "OK"
+
+
+def test_verify_env_scan_checks_skip_when_ollama_is_down():
+    import verify_env
+    verify_env.RESULTS.clear()
+    verify_env.check_ollama_scan("http://127.0.0.1:1", None)
+    assert {r["code"]: r["status"] for r in verify_env.RESULTS} == {"V40": "SKIP", "V41": "SKIP", "V42": "SKIP"}

@@ -160,7 +160,8 @@ async def search_scan(request: Request, body: ScanBody):
         s.settings.set_many({"search.targets": body.targets, "scan.options": r["scan"], "search.mode": "scan"})
     except SettingError:
         pass
-    title = q if len(q) <= TITLE_LEN else q[:TITLE_LEN - 1] + "…"
+    title = q.lstrip("@") or q                      # «@ключ» в заголовке задачи означает ключ i18n
+    title = title if len(title) <= TITLE_LEN else title[:TITLE_LEN - 1] + "…"
     task = s.tasks.create(engine.KIND, params, title)
     return {"task": task}
 
@@ -177,8 +178,25 @@ def _task_row(s, tid: str) -> dict[str, Any]:
     return t
 
 
+def _norm(p: str) -> str:
+    return os.path.normcase(os.path.normpath(p))
+
+
+def _find_doc(s, md_path: str) -> dict[str, Any] | None:
+    """Документ по пути .md: точное совпадение, иначе сравнение нормализованных путей (регистр и разделители на Windows)."""
+    store = docs_mod.DocStore(s.db)
+    d = store.by_md(md_path)
+    if d is not None:
+        return d
+    target = _norm(md_path)
+    for row in s.db.query("SELECT md_path FROM docs"):
+        if _norm(row["md_path"]) == target:
+            return store.by_md(row["md_path"])
+    return None
+
+
 def _source_info(s, md_path: str) -> dict[str, Any]:
-    d = docs_mod.DocStore(s.db).by_md(md_path)
+    d = _find_doc(s, md_path)
     info: dict[str, Any] = {"md_path": md_path, "md_exists": os.path.exists(md_path), "doc_id": None, "kind": "md",
                             "src_name": None, "pages": None}
     if d:
@@ -255,7 +273,10 @@ async def search_retry(request: Request, task_id: str, body: RetryBody):
 def _known_md(s, md: str) -> bool:
     if s.db.query_one("SELECT 1 AS x FROM docs WHERE md_path=?", (md,)):
         return True
-    return bool(s.db.query_one("SELECT 1 AS x FROM scan_docs WHERE md_path=? LIMIT 1", (md,)))
+    if s.db.query_one("SELECT 1 AS x FROM scan_docs WHERE md_path=? LIMIT 1", (md,)):
+        return True
+    target = _norm(md)
+    return any(_norm(r["md_path"]) == target for r in s.db.query("SELECT md_path FROM docs UNION SELECT md_path FROM scan_docs"))
 
 
 @router.get("/viewer/source")

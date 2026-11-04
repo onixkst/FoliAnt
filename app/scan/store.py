@@ -75,6 +75,9 @@ class ScanStore:
                              (task_id, limit, offset))
         return [self._finding(r) for r in rows]
 
+    def has_findings(self, task_id: str, doc_idx: int) -> bool:
+        return self.db.query_one("SELECT 1 AS x FROM findings WHERE task_id=? AND doc_idx=? LIMIT 1", (task_id, doc_idx)) is not None
+
     def count_findings(self, task_id: str) -> int:
         return int(self.db.query_one("SELECT COUNT(*) AS n FROM findings WHERE task_id=?", (task_id,))["n"])
 

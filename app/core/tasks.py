@@ -57,6 +57,7 @@ class TaskKind:
     heavy: bool = True                      # тяжёлые идут по одной
     resumable: bool = True                  # можно продолжить после прерывания
     supports_retry_failed: bool = False     # понимает params["only_keys"]
+    retry_params: Callable[[dict], dict] | None = None   # как получить параметры «Повторить» (полный перезапуск) из параметров запуска
 
 
 @dataclass
@@ -492,7 +493,11 @@ class TaskManager:
         row = self._row(tid)
         if row["state"] in ACTIVE_STATES:
             raise TaskError("bad_state", "task is still active")
-        return self.create(row["kind"], loads(row["params_json"], {}), row["title"], parent_id=tid)
+        k = self._kinds.get(row["kind"])
+        params = loads(row["params_json"], {})
+        if k is not None and k.retry_params is not None:
+            params = k.retry_params(params)
+        return self.create(row["kind"], params, row["title"], parent_id=tid)
 
     def retry_failed(self, tid: str) -> dict:
         row = self._row(tid)

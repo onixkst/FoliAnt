@@ -301,3 +301,65 @@ def test_settings_remember_last_targets_and_options(sc):
     run(sc, scan={"window_size": 1700, "overlap": 100})
     vals = sc.get("/api/settings").json()["values"]
     assert vals["search.targets"] == [str(sc.docs_dir)] and vals["scan.options"]["window_size"] == 1700
+
+
+def test_generic_retry_of_a_retry_run_restarts_the_full_scan(sc):
+    post_json(f"{sc.fake}/__control", {"error_rate": 1.0})
+    tid, _ = run(sc)
+    post_json(f"{sc.fake}/__control", {"error_rate": 0.0})
+    r = sc.post(f"/api/search/{tid}/retry", json={"kind": "errors"})
+    v2 = wait_task(sc, r.json()["task"]["id"])
+    assert "retry" in v2["params"]
+    r = sc.post(f"/api/tasks/{v2['id']}/retry")
+    v3 = wait_task(sc, r.json()["task"]["id"])
+    assert "retry" not in v3["params"] and v3["progress"]["total"] == result(sc, tid)["stat"]["windows"]      # весь документ заново
+
+
+def test_parallel_failure_cancels_the_other_requests_and_continue_works(sc, monkeypatch):
+    """Ollama «падает» на одном из параллельных окон: остальные отменяются, фоновых хвостов нет, продолжение дорабатывает."""
+    import asyncio
+
+    calls = {"n": 0, "down": True, "active": 0, "max_after_stop": 0}
+    orig = OllamaClient.chat
+
+    async def flaky(self, model, messages, **kw):
+        calls["n"] += 1
+        me = calls["n"]
+        if calls["down"] and me == 7:
+            raise OllamaDown("down", "simulated")
+        calls["active"] += 1
+        try:
+            await asyncio.sleep(0.05)
+            return await orig(self, model, messages, **kw)
+        finally:
+            calls["active"] -= 1
+
+    monkeypatch.setattr(OllamaClient, "chat", flaky)
+    tid = start(sc, scan={"parallel": 3})
+    v = wait_task(sc, tid)
+    assert v["state"] == "interrupted" and v["error"] == "code:ollama_down"
+    time.sleep(0.3)
+    assert calls["active"] == 0                                  # ничего не осталось в полёте
+    n_done = sc.app_.state.svc.db.query_one("SELECT COUNT(*) AS n FROM scan_windows WHERE task_id=?", (tid,))["n"]
+    calls["down"] = False
+    sc.post(f"/api/tasks/{tid}/continue")
+    v2 = wait_task(sc, tid)
+    assert v2["state"] == "done" and v2["progress"]["done"] == v2["progress"]["total"]
+    clean, _ = run(sc, scan={"parallel": 3})
+    assert [(f["doc"], f["idx"]) for f in result(sc, tid)["findings"]] == [(f["doc"], f["idx"]) for f in result(sc, clean)["findings"]]
+    assert n_done >= 1
+
+
+def test_first_option_survives_interruption_between_finding_and_skip(sc):
+    """Прервали сразу после находки, до записи «пропущенных» окон: после продолжения в файле остаётся одна находка."""
+    tid, v = run(sc, scan={"first": True, "glob": "alpha.md"})
+    db = sc.app_.state.svc.db
+    assert len(result(sc, tid)["findings"]) == 1
+    skipped = db.query_one("SELECT COUNT(*) AS n FROM scan_windows WHERE task_id=? AND status='skipped'", (tid,))["n"]
+    assert skipped > 0
+    db.execute("DELETE FROM scan_windows WHERE task_id=? AND status='skipped'", (tid,))          # «авария» до записи пропусков
+    db.execute("UPDATE tasks SET state='interrupted', error='code:app_closed' WHERE id=?", (tid,))
+    assert sc.post(f"/api/tasks/{tid}/continue").status_code == 200
+    v = wait_task(sc, tid)
+    assert v["state"] == "done" and len(result(sc, tid)["findings"]) == 1
+    assert db.query_one("SELECT COUNT(*) AS n FROM scan_windows WHERE task_id=? AND status='skipped'", (tid,))["n"] == skipped

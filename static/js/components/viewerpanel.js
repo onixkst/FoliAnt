@@ -19,7 +19,7 @@ export function ViewerPanel({ target, onClose }) {
   }, [target.md]);
   const usePdf = info && info.kind === 'pdf' && !forceMd && !failed;
   const reason = info && !usePdf ? (failed ? 'failed' : forceMd ? 'chosen' : info.kind) : null;
-  const FB = { failed: 'viewer.fb_failed', missing: 'viewer.fb_missing', other: 'viewer.fb_notpdf' };
+  const FB = { failed: 'viewer.fb_failed', missing: 'viewer.fb_missing', other: 'viewer.fb_notpdf', md: 'viewer.fb_nosource' };
   return html`<aside class="viewer-panel" role="complementary" aria-label=${t('viewer.title')}>
     <header class="viewer-head">
       <div class="viewer-title"><b>${target.name}</b>${target.page ? html` <span class="muted">· ${t('viewer.page_n', { n: target.page })}</span>` : null}</div>

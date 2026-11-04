@@ -34,9 +34,7 @@ SPEC: dict[str, tuple[str, Any, float | None, float | None, tuple[str, ...] | No
     "no_think": ("bool", True, None, None, None),
     "citations": ("bool", True, None, None, None),
     "citations_threshold": ("float", 0.90, 0.5, 1.0, None),
-    "hide_unverified": ("bool", False, None, None, None),
     "none_words": ("str", "НЕТ", None, None, None),
-    "max_windows": ("int", 0, 0, 10_000_000, None),
 }
 DEFAULTS: dict[str, Any] = {**{k: v[1] for k, v in SPEC.items()}, "prompts": {}}
 

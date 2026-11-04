@@ -150,3 +150,15 @@ def test_result_lists_document_sources_for_linked_view(sc, tmp_path):
     d = res["docs"][0]
     assert d["name"] == "ru_manual" and d["source"]["kind"] == "pdf" and d["source"]["doc_id"] == doc_id
     assert res["findings"] and res["findings"][0]["md_path"] == str(md)
+
+
+def test_viewer_finds_documents_by_normalized_path(sc, tmp_path):
+    md, pdf, doc_id = register_pdf(sc, tmp_path)
+    odd = str(md.parent) + "//./" + md.name                      # те же файлы, записанные иначе (на Windows — и регистр букв)
+    assert sc.get("/api/viewer/source", params={"md": odd}).json()["kind"] == "pdf"
+    assert sc.get("/api/viewer/md", params={"md": odd, "page": 1}).status_code == 200
+
+
+def test_question_starting_with_at_sign_does_not_become_an_i18n_key(sc):
+    tid, v = run(sc, question="@напряжение питания")
+    assert not v["title"].startswith("@") and "напряжение" in v["title"]

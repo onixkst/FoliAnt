@@ -82,7 +82,7 @@ function ScanOptions({ so, spec, onChange }) {
   const num = (key, help) => field(key, help, html`<input id=${`so-${key}`} class="input" type="number" min=${defs[key]?.min} max=${defs[key]?.max} value=${so[key]}
     onInput=${(e) => e.target.value !== '' && set(key, Number(e.target.value))} />`);
   return html`<section class="card"><h2>${t('search.scan_opts')}</h2>
-    <div class="params-grid">
+    <div class="params-grid cols2">
       ${field('window_size', 'scan_window_size', html`<input id="so-window_size" class="input" type="number" min=${defs.window_size?.min} max=${defs.window_size?.max} value=${so.window_size}
           onInput=${(e) => e.target.value !== '' && set('window_size', Number(e.target.value))} />
         <${Segmented} value=${so.window_unit} ariaLabel=${t('scan.opt.window_unit')} onChange=${(v) => set('window_unit', v)}
@@ -99,7 +99,7 @@ function ScanOptions({ so, spec, onChange }) {
       ${field('citations', 'scan_citations', html`<${Switch} checked=${so.citations} onChange=${(v) => set('citations', v)} />`)}
     </div>
     <details class="adv-details" open=${open} onToggle=${(e) => setOpen(e.target.open)}><summary>${t('search.more_opts')}</summary>
-      <div class="params-grid">
+      <div class="params-grid cols2">
         ${field('glob', 'scan_glob', html`<input id="so-glob" class="input" value=${so.glob} onInput=${(e) => set('glob', e.target.value)} />`)}
         ${field('recursive', 'scan_recursive', html`<${Switch} checked=${so.recursive} onChange=${(v) => set('recursive', v)} />`)}
         ${num('final_num_predict', 'scan_final_num_predict')}
@@ -222,7 +222,9 @@ export function SearchPage() {
         <span class="spacer"></span>
         <button type="button" class="btn primary" disabled=${!canStart} onClick=${start}><${Icon} name="search" size=${15} /> ${t('search.run')}</button>
       </div>
-      ${reasons.length ? html`<p class="muted small-text">${reasons.map((r) => t(`search.blocked.${r}`)).join(' · ')}</p>` : null}
+      <p class="muted small-text quick-sum" aria-live="polite">${plan && plan.files ? t('search.quick_sum', { files: plan.files, windows: plan.windows }) + (plan.est_seconds ? ` · ≈ ${formatDuration(plan.est_seconds)}` : '') : ''}
+        ${reasons.length ? reasons.map((r) => t(`search.blocked.${r}`)).join(' · ') : ''}
+        ${plan && plan.blocked && !reasons.length ? t('search.blocked.warnings') : ''}</p>
     </section>
     <${Scope} targets=${targets} />
     <section class="card"><h2>${t('search.model')}</h2>

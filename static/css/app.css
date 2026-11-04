@@ -268,3 +268,5 @@ mark.pdf-hit { background: rgba(255, 214, 0, .55); color: transparent; border-ra
 .results-table .cell-text { max-width: 520px; white-space: pre-wrap; word-break: break-word; max-height: 8em; overflow: hidden; } .nowrap { white-space: nowrap; }
 .th-btn { font: inherit; font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); } .group-row td { background: var(--surface-2); }
 @media (max-width: 1300px) { .results.with-viewer { grid-template-columns: 1fr; } .viewer-panel { position: static; height: 80vh; } }
+.params-grid.cols2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; } .quick-sum { margin: 8px 0 0; min-height: 1.4em; }
+@media (max-width: 1250px) { .params-grid.cols2 { grid-template-columns: 1fr; } }

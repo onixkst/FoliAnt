@@ -144,12 +144,12 @@ def test_dynamic_key_families_exist():
         "scan.prompt.{}": list(PR.PROMPT_KEYS),
         "scan.unit.{}": list(SO.UNITS),
         "search.mode.{}": ["scan", "rag", "hybrid"],
-        "search.blocked.{}": ["no_files", "no_question"],
+        "search.blocked.{}": ["no_files", "no_question", "warnings"],
         "res.cite.{}": ["ok", "near", "bad"],
         "res.col.{}": ["doc", "pages", "finding", "cites", "model"],
         "res.view.{}": list(SO.VIEWS),
-        "stage.scan.{}": ["prepare", "scan", "window", "final"],
-        "viewer.fb_{}": ["missing", "notpdf", "failed"],
+        "stage.scan.{}": ["prepare", "scan", "final"],
+        "viewer.fb_{}": ["missing", "notpdf", "failed", "nosource"],
         "task.{}": ["search_scan"],
     }
     missing = [pattern.format(v) for pattern, values in families.items() for v in values
@@ -180,7 +180,7 @@ def test_dynamic_key_families_exist():
                "quality_report", "bind_sources", "do_ocr", "ocr_engine", "ocr_langs", "force_full_page_ocr", "accelerator", "tables",
                "formulas_code", "pictures", "images_scale", "output_formats", "doc_timeout", "name_template", "portion_pages",
                "skip_existing", "on_error", "unload_ollama", "recursive", "search_mode", "search_scope", "results_view",
-               *(f"scan_{k}" for k in SO.SPEC if k not in ("hide_unverified", "max_windows", "answer_lang_custom")), "scan_prompts"):
+               *(f"scan_{k}" for k in SO.SPEC if k != "answer_lang_custom"), "scan_prompts"):
         assert hk in helps, hk
     for unit in ("windows", "pages", "files", "chunks", "items"):
         assert f"unit.{unit}.other" in ru and f"unit.{unit}.other" in en
