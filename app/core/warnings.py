@@ -57,6 +57,12 @@ CATALOG: dict[str, WarnDef] = {
     "SCAN_FILE_CHANGED": WarnDef("warn", "M3"),
     "SCAN_BAD_UTF8": WarnDef("warn", "M3"),
     "SCAN_FINAL_FAILED": WarnDef("error", "M3"),
+    # M4: индекс, RAG, гибрид
+    "RAG_CONTEXT_CLIPPED": WarnDef("warn", "M4"),
+    "HYBRID_CAPPED": WarnDef("warn", "M4"),
+    "HYBRID_NO_SAVINGS": WarnDef("info", "M4"),
+    "HYBRID_EMPTY": WarnDef("warn", "M4"),
+    "NO_FTS_INDEX": WarnDef("error", "M4"),
 }
 LEVEL_ORDER = {"error": 0, "warn": 1, "info": 2}
 

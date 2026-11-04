@@ -138,4 +138,36 @@ MIGRATIONS: list[str] = [
         created    REAL
     );
     """,
+    # --- M4: индекс для RAG, гибрида и ключевого поиска ---------------------------
+    """
+    CREATE TABLE index_docs (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        md_path     TEXT NOT NULL UNIQUE,
+        size        INTEGER NOT NULL,
+        mtime_ns    INTEGER NOT NULL,
+        sha256      TEXT NOT NULL,
+        chars       INTEGER NOT NULL,
+        chunk_chars INTEGER NOT NULL,
+        overlap     INTEGER NOT NULL,
+        emb_model   TEXT,
+        doc_prefix  TEXT,
+        dim         INTEGER,
+        n_chunks    INTEGER NOT NULL DEFAULT 0,
+        built_at    REAL
+    );
+    CREATE TABLE chunks (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        doc_id   INTEGER NOT NULL,
+        idx      INTEGER NOT NULL,
+        start    INTEGER NOT NULL,
+        end      INTEGER NOT NULL,
+        page_lo  INTEGER,
+        page_hi  INTEGER,
+        text     TEXT NOT NULL,
+        emb      BLOB
+    );
+    CREATE INDEX idx_chunks_doc ON chunks(doc_id, idx);
+    CREATE VIRTUAL TABLE chunks_fts USING fts5(stems, tokenize='unicode61 remove_diacritics 2');
+    ALTER TABLE findings ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}';
+    """,
 ]

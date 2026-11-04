@@ -270,3 +270,11 @@ mark.pdf-hit { background: rgba(255, 214, 0, .55); color: transparent; border-ra
 @media (max-width: 1300px) { .results.with-viewer { grid-template-columns: 1fr; } .viewer-panel { position: static; height: 80vh; } }
 .params-grid.cols2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; } .quick-sum { margin: 8px 0 0; min-height: 1.4em; }
 @media (max-width: 1250px) { .params-grid.cols2 { grid-template-columns: 1fr; } }
+
+/* --- индекс, RAG, гибрид (M4) --- */
+.index-line { padding: 8px 12px; border-radius: 6px; background: var(--ok-soft); color: var(--ok); } .index-line.stale { background: var(--warn-soft); color: var(--warn); }
+.index-line .muted { color: inherit; opacity: .85; }
+.hybrid-preview { margin-top: 8px; } .preview-result { margin: 8px 0 4px; } .hybrid-note { display: flex; gap: 8px; align-items: center; }
+.src-badges { display: inline-flex; gap: 8px; align-items: center; }
+.cap.src-emb { background: var(--accent-soft); color: var(--accent); } .cap.src-fts { background: var(--ok-soft); color: var(--ok); }
+.cap.src-both { background: var(--accent-soft); color: var(--ok); font-weight: 600; } .cap.src-neighbor { color: var(--muted); }

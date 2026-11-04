@@ -573,5 +573,143 @@
     "less": "Off: the model stays loaded — the next search starts without loading (seconds for 8B, longer for big models) but memory stays occupied.",
     "recommend": "On. Turn off if you run searches back to back.",
     "when": "Especially important if you convert with Docling or start other heavy programs after a search."
+  },
+  "index_build": {
+    "title": "Index",
+    "what": "The index consists of chunks (pieces of documents with page numbers), their embeddings and a keyword index (SQLite FTS5). RAG, Hybrid and “Exact words” need it; the full scan does not.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Build once: afterwards only changed files are recomputed. Changing the embedding model, chunk size, overlap or prefixes makes the index outdated.",
+    "when": "The index never changes user files; “Clear the index” removes only the index."
+  },
+  "rag_chunk_size": {
+    "title": "Chunk size",
+    "what": "How a document is cut for the index. One chunk is one search unit and one input of the embedding model.",
+    "more": "More context in each fragment, but coarser search and a chunk may not fit the embedding model's context.",
+    "less": "More precise hits, but more chunks (slower indexing) and fragments torn from context (neighbour chunks help).",
+    "recommend": "1000–1500 characters with overlap 200.",
+    "when": "If a warning says the chunk does not fit the model, reduce it."
+  },
+  "rag_chunk_overlap": {
+    "title": "Chunk overlap",
+    "what": "How much text is repeated at the boundary of neighbouring chunks.",
+    "more": "Less chance to cut a thought, but a bigger index.",
+    "less": "A smaller index, but meaning may be lost at the boundary.",
+    "recommend": "≈ 15–20 % of the chunk size.",
+    "when": "—"
+  },
+  "rag_batch": {
+    "title": "Embedding batch size",
+    "what": "How many chunks are sent to Ollama in one /api/embed request.",
+    "more": "Faster while memory suffices.",
+    "less": "Slower, but safer on a weak GPU.",
+    "recommend": "16.",
+    "when": "If indexing fails for memory, reduce it.",
+    "recommend_8gb": "8–16.",
+    "recommend_12gb": "16–32."
+  },
+  "rag_prefixes": {
+    "title": "Query and document prefixes",
+    "what": "Some embedding models were trained on texts with prefixes and work worse without them: nomic-embed-text — “search_query: ” / “search_document: ”, e5 — “query: ” / “passage: ”.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Leave empty: the program fills them in by model name. bge-m3 and qwen3-embedding need none.",
+    "when": "Changing the prefixes makes the index outdated (documents are recomputed)."
+  },
+  "rag_top_k": {
+    "title": "How many fragments to take (top-K)",
+    "what": "How many best chunks go into the model's answer (RAG).",
+    "more": "A fuller answer, but more text in the context: extras are dropped with a warning.",
+    "less": "Shorter and faster, but the needed one may be missed.",
+    "recommend": "8 with num_ctx 8192.",
+    "when": "For questions whose answer is spread over a document, take more."
+  },
+  "rag_hybrid_top_k": {
+    "title": "How many places to pick (hybrid)",
+    "what": "How many best chunks the index selects; a window around each is built for the model to read.",
+    "more": "More reliable, but more windows — less saving.",
+    "less": "Faster, but a higher risk of missing the needed one.",
+    "recommend": "30.",
+    "when": "Check “Estimate the selection”: if the window count is close to a full scan, hybrid is pointless."
+  },
+  "rag_threshold": {
+    "title": "Similarity threshold",
+    "what": "Minimum cosine similarity of a chunk to the question (0–1); less similar chunks are dropped.",
+    "more": "Only very similar ones — sometimes nothing is found.",
+    "less": "More fragments, including random ones.",
+    "recommend": "0 (off). Tune on results: different models have different scales.",
+    "when": "—"
+  },
+  "rag_neighbors": {
+    "title": "Neighbour chunks",
+    "what": "Add this many neighbours on each side to every found chunk.",
+    "more": "More context around a hit, but the model context fills up faster.",
+    "less": "Only the found pieces.",
+    "recommend": "0–1.",
+    "when": "—"
+  },
+  "rag_use_fts": {
+    "title": "Keyword search next to embeddings",
+    "what": "Chunks that literally contain the question's words (SQLite FTS5, word forms handled) are added to the embedding result; ranks are merged with RRF.",
+    "more": "—",
+    "less": "Without it exact designations (registers, error codes) may be lost: embeddings do not “see” them.",
+    "recommend": "On for technical documentation.",
+    "when": "—"
+  },
+  "rag_fts_weight": {
+    "title": "Keyword search weight",
+    "what": "How strongly keyword search affects the final order compared with embeddings when merging ranks.",
+    "more": "Exact words matter more than meaning.",
+    "less": "Meaning matters more than exact words.",
+    "recommend": "1.0.",
+    "when": "—"
+  },
+  "rag_words_match": {
+    "title": "Word match",
+    "what": "“All words” — a chunk must contain all query words; “any” — at least one, ranked by bm25.",
+    "more": "—",
+    "less": "—",
+    "recommend": "“All words” for codes and designations; “any” for questions in your own words.",
+    "when": "Words with symbols (REG_0x1F, I2C-bus) are searched as a phrase; put exact phrases in quotes."
+  },
+  "rag_words_limit": {
+    "title": "How many results",
+    "what": "Maximum fragments in the “Exact words” output.",
+    "more": "—",
+    "less": "—",
+    "recommend": "50.",
+    "when": "—"
+  },
+  "rag_no_llm": {
+    "title": "Do not call the model",
+    "what": "RAG shows only the found fragments with pages — no model answer. Instant, no VRAM needed (except for embedding the question).",
+    "more": "—",
+    "less": "—",
+    "recommend": "Turn on to quickly see where the thing is.",
+    "when": "—"
+  },
+  "rag_max_windows": {
+    "title": "Maximum windows (hybrid)",
+    "what": "Limits the number of windows the model reads. The rest, the least suspicious, are dropped with a warning.",
+    "more": "—",
+    "less": "—",
+    "recommend": "0 — unlimited; set a number to fit a time budget.",
+    "when": "—"
+  },
+  "rag_unload_after": {
+    "title": "Unload the embedding model",
+    "what": "After a search or indexing the embedding model is unloaded from memory.",
+    "more": "—",
+    "less": "Leave off if you search back to back: the model will not reload.",
+    "recommend": "On.",
+    "when": "—"
+  },
+  "hybrid_risk": {
+    "title": "Hybrid risk",
+    "what": "Hybrid reads only windows around the selected chunks. If the needed fragment was not selected (embeddings missed, the word is written differently), the model will not see it.",
+    "more": "A larger top-K and keyword search reduce the risk.",
+    "less": "Fewer windows — faster, but a higher risk.",
+    "recommend": "If the answer is critical, run a full scan of the same documents with “Expand to full scan”.",
+    "when": "The summary shows “selected X windows of Y” — that number tells how much you save."
   }
 }

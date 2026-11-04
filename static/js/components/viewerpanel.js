@@ -28,7 +28,7 @@ export function ViewerPanel({ target, onClose }) {
     </header>
     ${reason && FB[reason] ? html`<div class="viewer-note"><${Icon} name="info" size=${14} /> ${t(FB[reason], { src: info.src_name || '' })}</div>` : null}
     ${!info ? html`<div class="pdf-msg muted">${t('viewer.loading')}</div>`
-      : usePdf ? html`<${PdfViewer} key=${info.doc_id} docId=${info.doc_id} page=${target.page} highlights=${target.highlights || []} onFailed=${() => setFailed(true)} />`
+      : usePdf ? html`<${PdfViewer} key=${info.doc_id} docId=${info.doc_id} page=${target.page} pageHi=${target.pageHi} highlights=${target.highlights || []} onFailed=${() => setFailed(true)} />`
       : html`<${MdViewer} md=${target.md} page=${target.page} highlights=${target.highlights || []} />`}
   </aside>`;
 }

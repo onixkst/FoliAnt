@@ -404,6 +404,35 @@ def check_ollama_scan(url: str, model: str | None) -> None:
         record("V42", "Ollama: think=false", WARN, f"{type(exc).__name__}: {exc} (модель может не поддерживать think — тогда он не передаётся)")
 
 
+def check_embedding_quality(url: str, model: str | None = None) -> None:
+    """V43 (M4): пригодна ли эмбеддинг-модель для русского — близость осмысленной пары выше, чем у посторонней, и счёт токенов."""
+    url = url.rstrip("/")
+    try:
+        if not model:
+            for m in http(f"{url}/api/tags", timeout=10).get("models", []):
+                caps = http(f"{url}/api/show", {"model": m["name"]}, timeout=30).get("capabilities") or []
+                if "embedding" in caps:
+                    model = m["name"]
+                    break
+        if not model:
+            record("V43", "Эмбеддинг-модель: качество на русском", SKIP, "эмбеддинг-модель не найдена: `ollama pull bge-m3`")
+            return
+        query = "Какое напряжение питания у узла?"
+        good = "Питание узла осуществляется от источника напряжением 5 В; потребляемый ток не превышает 120 мА."
+        bad = "Гарантийный срок эксплуатации составляет 24 месяца со дня продажи изделия."
+        r = http(f"{url}/api/embed", {"model": model, "input": [query, good, bad]}, timeout=300)
+        import math
+        q, g, b = r["embeddings"]
+        cos = lambda x, y: sum(i * j for i, j in zip(x, y)) / (math.sqrt(sum(i * i for i in x)) * math.sqrt(sum(j * j for j in y)) or 1)
+        cg, cb = cos(q, g), cos(q, b)
+        record("V43", f"Эмбеддинг-модель ({model}): русский смысловой поиск", OK if cg > cb + 0.02 else WARN,
+               f"близость вопроса к нужному {cg:.3f}, к постороннему {cb:.3f}, разница {cg - cb:+.3f}; размерность {len(q)}; "
+               f"токенов на 3 текста: {r.get('prompt_eval_count')}"
+               + ("" if cg > cb + 0.02 else " — модель не различает смысл по-русски: нужна многоязычная (bge-m3, qwen3-embedding)"))
+    except Exception as exc:  # noqa: BLE001
+        record("V43", "Эмбеддинг-модель: качество на русском", WARN, f"{type(exc).__name__}: {exc}")
+
+
 # ------------------------------------- Docling ---------------------------------------
 def check_docling(py: str, artifacts: str | None) -> None:
     probe = ROOT / "tools" / "docling_probe.py"
@@ -542,6 +571,7 @@ def main(argv: list[str] | None = None) -> int:
         check_ollama(a.ollama_url)
         if a.scan_check is not None:
             check_ollama_scan(a.ollama_url, a.scan_check or None)
+            check_embedding_quality(a.ollama_url)
     if a.docling_python:
         check_docling(a.docling_python, a.artifacts)
         if a.docling_convert:

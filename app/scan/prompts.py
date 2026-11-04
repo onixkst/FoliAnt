@@ -15,6 +15,9 @@ DEFAULTS: dict[str, str] = {
     "final_user": ("Вопрос: {question}\n\nНайденные выдержки:\n{joined}\n\n"
                    "Составь полный ответ, сохрани числа и цитаты, после утверждений указывай источник в виде [файл, стр.].\n"
                    "{lang_instruction}"),
+    "rag_system": "Отвечай только по приведённым фрагментам. Если ответа в них нет, так и скажи.",
+    "rag_user": ("Вопрос: {question}\n\nФрагменты:\n{chunks}\n\n"
+                 "Ответь на вопрос и укажи источник в виде [файл, стр.].\n{lang_instruction}"),
     "fold_user": ("Вопрос: {question}\n\nВыдержки из документа {doc}:\n{joined}\n\n"
                   "Сведи выдержки в краткий связный ответ по этому документу, сохрани числа, цитаты и ссылки [файл, стр.].\n"
                   "{lang_instruction}"),
@@ -22,7 +25,7 @@ DEFAULTS: dict[str, str] = {
 PROMPT_KEYS = tuple(DEFAULTS)
 NO_THINK_SUFFIX = " /no_think"
 LANG_NAMES = {"ru": "русский", "en": "английский"}
-PLACEHOLDERS = ("question", "doc", "n", "total", "text", "joined", "lang_instruction", "answer_lang")
+PLACEHOLDERS = ("question", "doc", "n", "total", "text", "joined", "chunks", "lang_instruction", "answer_lang")
 
 
 def render(template: str, **values: Any) -> str:
@@ -70,5 +73,13 @@ def build_final(prompts: dict[str, str], *, key: str, question: str, joined: str
     """key: final_user (итог) | fold_user (свёртка по файлу или группе)."""
     system = prompts["final_system"] + (NO_THINK_SUFFIX if no_think else "")
     user = render(prompts[key], question=question, joined=joined, doc=doc,
+                  lang_instruction=lang_instruction(prompts, lang_mode, lang_custom)).rstrip()
+    return [{"role": "system", "content": system}, {"role": "user", "content": user}]
+
+
+def build_rag(prompts: dict[str, str], *, question: str, chunks: str, lang_mode: str, lang_custom: str,
+              no_think: bool) -> list[dict[str, str]]:
+    system = prompts["rag_system"] + (NO_THINK_SUFFIX if no_think else "")
+    user = render(prompts["rag_user"], question=question, chunks=chunks,
                   lang_instruction=lang_instruction(prompts, lang_mode, lang_custom)).rstrip()
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]

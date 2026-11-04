@@ -6,13 +6,20 @@ import { Icon } from '../icons.js';
 import { Segmented, CopyButton, saveTextFile, Switch, HelpButton } from './common.js';
 import { WarningList } from './warnings.js';
 import { ViewerPanel } from './viewerpanel.js';
-import { loadScanResult, retryScan, REF_RE, sourceOf } from '../search-api.js';
+import { loadScanResult, retryScan, expandToFullScan, REF_RE, sourceOf } from '../search-api.js';
 import { saveSetting } from '../models-api.js';
 
 const ACTIVE = ['queued', 'running', 'paused', 'cancelling'];
 const MARK = { ok: '✔', near: '◐', bad: '✖' };
 
+function SourceBadges({ f }) {
+  if (!f.src) return null;
+  return html`<span class="src-badges"><span class=${`cap src-${f.src}`} title=${t(`res.src.${f.src}.desc`)}>${t(`res.src.${f.src}`)}</span>
+    ${f.score != null ? html`<span class="muted small-text" title=${t('res.score')}>${t('res.score_value', { v: f.score.toFixed(2) })}</span>` : null}</span>`;
+}
+
 function CiteBadges({ f }) {
+  if (f.src) return null;
   if (!f.q_ok && !f.q_near && !f.q_bad) return html`<span class="muted small-text">${t('res.no_quotes')}</span>`;
   return html`<span class="cites">
     ${f.q_ok ? html`<span class="cite ok" title=${t('res.cite.ok')}>${MARK.ok} ${f.q_ok}</span>` : null}
@@ -46,6 +53,7 @@ function FinalAnswer({ id, res, linked, open }) {
       <${CopyButton} text=${() => text} />
       <button type="button" class="btn small" onClick=${() => saveTextFile('scan_result.md', full())}><${Icon} name="download" size=${14} /> ${t('res.save_md')}</button>
     </div>
+    ${res.final && res.final.cites ? html`<p class="muted small-text">${t('res.cites_total', res.final.cites)}</p>` : null}
     ${two ? html`<p class="muted small-text"><${Icon} name="info" size=${14} /> ${t('res.two_stage', { calls: res.final.calls })}</p>` : null}
     <div class="final-text">${parts.map((p) => {
       if (p.text !== undefined) return p.text;
@@ -88,7 +96,7 @@ function QuoteList({ f }) {
 
 function openArgs(res, f, hl) {
   const src = res.docs.find((d) => d.md_path === f.md_path) || sourceOf(res, f.doc);
-  return { md: f.md_path, name: f.doc, page: f.page_lo || undefined, highlights: hl ? f.quotes.filter((q) => q.status !== 'bad').map((q) => q.text) : [], src };
+  return { md: f.md_path, name: f.doc, page: f.page_lo || undefined, pageHi: f.page_hi || undefined, highlights: !hl ? [] : (f.terms && f.terms.length ? f.terms : f.quotes.filter((q) => q.status !== 'bad').map((q) => q.text)), src };
 }
 
 function FindingCard({ f, res, linked, open }) {
@@ -99,7 +107,7 @@ function FindingCard({ f, res, linked, open }) {
     <header class="finding-head">
       ${linked ? html`<button type="button" class="ref-link" title=${t('res.open_source')} onClick=${() => open(openArgs(res, f, true))}>[${f.doc}${where ? `, ${where}` : ''}]</button>`
         : html`<b class="ref">[${f.doc}${where ? `, ${where}` : ''}]</b>`}
-      <${CiteBadges} f=${f} /><span class="spacer"></span><span class="muted small-text">${f.model || ''}</span>
+      <${CiteBadges} f=${f} /><${SourceBadges} f=${f} /><span class="spacer"></span><span class="muted small-text">${f.model || ''}</span>
     </header>
     <div class=${`finding-text${long && !full ? ' clamp' : ''}`}>${f.text}</div>
     ${long ? html`<button type="button" class="btn small linklike" onClick=${() => setFull(!full)}>${full ? t('res.collapse') : t('res.expand')}</button>` : null}
@@ -168,18 +176,21 @@ export function ScanResults({ id }) {
   if (!task || !res) return null;
   const linked = view === 'linked';
   const docs = [...new Set(res.findings.map((f) => f.doc))];
-  const open = (a) => setTarget({ md: a.md, name: a.name, page: a.page, highlights: a.highlights, key: Date.now() });
+  const open = (a) => setTarget({ md: a.md, name: a.name, page: a.page, pageHi: a.pageHi, highlights: a.highlights, key: Date.now() });
   const running = ACTIVE.includes(task.state);
   const q = res.findings.reduce((a, f) => ({ ok: a.ok + f.q_ok, near: a.near + f.q_near, bad: a.bad + f.q_bad }), { ok: 0, near: 0, bad: 0 });
   return html`<div class=${`results${target ? ' with-viewer' : ''}`}>
     <div class="results-main">
       ${res.final_text ? html`<${FinalAnswer} id=${id} res=${res} linked=${linked} open=${open} />`
         : !running && res.has_result && !res.findings.length ? html`<section class="card"><p>${t('res.nothing')}</p></section>` : null}
+      ${res.stat && res.stat.hybrid && res.stat.hybrid.possible ? html`<section class="card hybrid-note"><${Icon} name="info" size=${16} /> ${t('res.hybrid_selected', { selected: res.stat.hybrid.selected, possible: res.stat.hybrid.possible })} <span class="muted">${t('rag.hybrid_risk')}</span></section>` : null}
       <${Banner} id=${id} task=${task} res=${res} />
       <section class="card">
         <div class="res-head"><h2>${t('res.findings')} <span class="muted">(${list.length}${list.length !== res.findings.length ? ` / ${res.findings.length}` : ''})</span></h2>
           ${q.ok + q.near + q.bad ? html`<span class="muted">${t('res.cites_total', { ok: q.ok, near: q.near, bad: q.bad })}</span>` : null}
           <span class="spacer"></span>
+          ${['rag', 'hybrid', 'words'].includes(task.params?.mode) && !running ? html`<button type="button" class="btn small" onClick=${() => expandToFullScan(id)}
+            title=${t('res.expand_full_hint')}>${t('res.expand_full')}</button>` : null}
           <${Segmented} value=${view} ariaLabel=${t('res.view')} onChange=${(v) => saveSetting('ui.results_view', v)}
             options=${[{ value: 'feed', label: t('res.view.feed') }, { value: 'table', label: t('res.view.table') }, { value: 'linked', label: t('res.view.linked') }]} />
           <${HelpButton} id="results_view" /></div>

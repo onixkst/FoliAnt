@@ -18,6 +18,7 @@ from ..ollama import rules
 from ..ollama.client import ModelMissing, OllamaDown, OllamaError
 from . import answers, citations, final as FIN, options as SO, prompts as PR, windows as W
 from .store import ScanStore
+from ..rag import options as RO
 
 KIND = "search.scan"
 TRUNC_MARGIN = 0.03                    # prompt_eval_count ближе к num_ctx, чем на 3 % → окно «возможно усечено»
@@ -141,6 +142,11 @@ class ScanRun:
         self.processed = 0
         self.caps: list[str] | None = None
         self.sem = asyncio.Semaphore(self.so["parallel"])
+        self.mode: str = p.get("mode") or "scan"
+        self.hybrid = self.mode == "hybrid"
+        self.embed_model: str = p.get("embed_model") or ""
+        self.rag = RO.validate(p.get("rag"))
+        self.hyb: dict[str, Any] = {}
 
     # --- запрос к модели ---------------------------------------------------------
     def _request(self, model: str, extra_predict: int | None = None) -> dict[str, Any]:
@@ -170,7 +176,7 @@ class ScanRun:
             await self.ollama.models(refresh=True)
         except OllamaDown as exc:
             raise TaskInterrupted("ollama_down", str(exc)) from exc
-        for name in {self.llm, self.llm_final}:
+        for name in {self.llm, self.llm_final} | ({self.embed_model} if self.hybrid else set()):
             if self.ollama.catalog.get(name) is None:
                 raise ScanError(f"model not found: {name}")
         files = await asyncio.to_thread(expand_targets, ctx.params.get("targets") or [], so["glob"], so["recursive"])
@@ -183,7 +189,10 @@ class ScanRun:
             self.samples = list(saved.get("samples", []))
         else:
             await self.calibrate(files)           # нужна и для окон в токенах, и как опорный счёт для обнаружения усечения
-        await self.build_plans(files)
+        if self.hybrid:
+            files = await self.build_hybrid_plans(files)
+        else:
+            await self.build_plans(files)
         return files
 
     async def calibrate(self, files: list[Path]) -> None:
@@ -265,6 +274,66 @@ class ScanRun:
             ctx.warn("NO_PAGE_MARKERS", n=len(nomark), names=", ".join(nomark[:5]))
         self._check_budget()
 
+    async def build_hybrid_plans(self, files: list[Path]) -> list[Path]:
+        """Гибрид: окна выбирает индекс (эмбеддинги + ключевой поиск); отобранные интервалы сохраняются как «ожидающие» окна —
+        продолжение и повторы читают их из БД, а не пересчитывают отбор."""
+        from ..rag.hybrid import select_spans
+        from ..rag.store import IndexStore
+        ctx = self.ctx
+        saved = self.store.docs(ctx.task_id)
+        cp = ctx.checkpoints("hybrid").get("hybrid")
+        if saved:
+            self.hyb = cp or {}
+            plans = []
+            for d in saved:
+                wins = [w for w in self.store.windows(ctx.task_id, d["doc_idx"]) if w["sub"] == 0]
+                plans.append(DocPlan(d["doc_idx"], Path(d["md_path"]), d["name"], d["chars"], float(d["cpt"]), d["win_chars"], d["windows"],
+                                     float(sum(w["end"] - w["start"] for w in wins))))
+            self.plans = plans
+            self._set_total()
+            return [p.path for p in plans]
+        idx_store = IndexStore(self.store.db)
+        paths = [str(f) for f in files]
+        ready = [m for m in paths if (r := idx_store.doc(m)) and r["emb_model"] == self.embed_model and not idx_store.null_embeddings(r["id"])]
+        if len(ready) < len(paths):
+            ctx.warn("INDEX_STALE", missing=len(paths) - len(ready), stale=0, level="warn" if ready else "error")
+        if not ready:
+            raise ScanError("index is not built for the selected documents")
+        win = W.window_chars(self.so["window_size"], self.so["window_unit"], self.cpt)
+        ov = int(self.so["overlap"] * self.cpt) if self.so["window_unit"] == "tokens" else int(self.so["overlap"])
+        ov = max(0, min(ov, win - 1))
+        try:
+            sel = await select_spans(self.ollama, idx_store, question=self.question, md_paths=ready, embed_model=self.embed_model,
+                                     rag=self.rag, win_chars=win, overlap_chars=ov)
+        except OllamaDown as exc:
+            raise TaskInterrupted("ollama_down", str(exc)) from exc
+        except OllamaError as exc:
+            raise ScanError(f"embedding failed: {exc}") from exc
+        plans = []
+        for md in ready:
+            spans = sel.spans.get(md)
+            if not spans:
+                continue
+            i = len(plans)
+            row = idx_store.doc(md)
+            path = Path(md)
+            self.store.save_doc(ctx.task_id, i, md, path.stem, int(row["chars"]), self.cpt, win, len(spans))
+            for k, (a, b, _sc) in enumerate(spans):
+                self.store.save_window(ctx.task_id, i, k, 0, a, b, "pending")
+            plans.append(DocPlan(i, path, path.stem, int(row["chars"]), self.cpt, win, len(spans), float(sum(b - a for a, b, _ in spans))))
+        self.plans = plans
+        self.hyb = {"selected": sel.selected, "possible": sel.possible, "capped": sel.capped, "retrieved": len(sel.hits)}
+        ctx.save_checkpoint("hybrid", self.hyb)
+        ctx.log("info", f"hybrid: selected {sel.selected} of ≈{sel.possible} windows (savings ≈ {sel.savings_pct}%) from {len(sel.hits)} chunks")
+        if sel.capped:
+            ctx.warn("HYBRID_CAPPED", capped=sel.capped, limit=self.rag["max_windows"])
+        if sel.possible and sel.selected > 0.6 * sel.possible:
+            ctx.warn("HYBRID_NO_SAVINGS", selected=sel.selected, possible=sel.possible)
+        if not plans:
+            ctx.warn("HYBRID_EMPTY")
+        self._set_total()
+        return [p.path for p in plans]
+
     def _set_total(self) -> None:
         total = sum(p.windows for p in self.plans)
         weight = sum(p.total_weight for p in self.plans)
@@ -287,10 +356,12 @@ class ScanRun:
         parent = ctx.parent_id
         redo: set[tuple[int, int, int]] | None = None       # None — обычный запуск; иначе повтор отдельных окон
         shrink = 0.0
+        spans: dict[tuple[int, int, int], tuple[int, int]] = {}
         if parent and (retry or only_keys is not None):
             kind = retry.get("kind") or "errors"
             keys = list(retry.get("keys") or only_keys or [])
             redo = {split_key(k) for k in keys if k != "final"}
+            spans = {(w["doc_idx"], w["idx"], w["sub"]): (w["start"], w["end"]) for w in self.store.windows(parent)}
             shrink = float(retry.get("shrink") or 0) if kind == "truncated" else 0.0
             if not ctx.resume:
                 self.store.clone(parent, ctx.task_id, redo, split=bool(shrink))
@@ -298,7 +369,7 @@ class ScanRun:
         files = await self.prepare()
         jobs_by_doc: dict[int, list[tuple[int, int, int, int]]] | None = None
         if redo is not None:
-            jobs_by_doc = await self.retry_jobs(redo, shrink)
+            jobs_by_doc = await self.retry_jobs(redo, shrink, spans)
             self.ctx.set_total(sum(len(v) for v in jobs_by_doc.values()), sum(e - s for v in jobs_by_doc.values() for _, _, s, e in v),
                                unit="windows")
         ctx.stage("scan")
@@ -307,19 +378,21 @@ class ScanRun:
             await self.scan_doc(plan, None if jobs_by_doc is None else jobs_by_doc.get(plan.idx, []))
         await self.finish(files, time.monotonic() - scan_started)
 
-    async def retry_jobs(self, redo: set[tuple[int, int, int]], shrink: float) -> dict[int, list[tuple[int, int, int, int]]]:
-        """Окна для повтора: те же границы (ошибки) либо подокна меньшего размера (усечённые)."""
+    async def retry_jobs(self, redo: set[tuple[int, int, int]], shrink: float,
+                         spans: dict[tuple[int, int, int], tuple[int, int]]) -> dict[int, list[tuple[int, int, int, int]]]:
+        """Окна для повтора: те же границы (ошибки) либо подокна меньшего размера (усечённые). Границы берутся из записей родителя."""
         out: dict[int, list[tuple[int, int, int, int]]] = {}
         for di in sorted({k[0] for k in redo}):
             plan = self.plans[di]
-            text, _ = await asyncio.to_thread(read_text, plan.path)
+            text = None
             ov = self._overlap_chars(plan)
-            base = list(W.windows(text, plan.win_chars, ov))
             for (d, idx, sub) in sorted(k for k in redo if k[0] == di):
-                if idx >= len(base):
+                if (d, idx, sub) not in spans:
                     continue
-                s, e = base[idx]
+                s, e = spans[(d, idx, sub)]
                 if shrink and sub == 0:
+                    if text is None:
+                        text, _ = await asyncio.to_thread(read_text, plan.path)
                     sw = max(200, int((e - s) * shrink))
                     for k, (s2, e2) in enumerate(W.windows(text[s:e], sw, min(ov, sw - 1)), 1):
                         out.setdefault(di, []).append((idx, k, s + s2, s + e2))
@@ -335,14 +408,17 @@ class ScanRun:
         pager = W.make_pager(text)
         bounds = W.page_bounds(text)
         done = self.store.done_windows(ctx.task_id, plan.idx)
-        if retry_jobs is None and so["window_unit"] == "tokens" and not done and abs(self.cpt - plan.cpt) / plan.cpt > CPT_REPLAN:
+        if retry_jobs is None and not self.hybrid and so["window_unit"] == "tokens" and not done and abs(self.cpt - plan.cpt) / plan.cpt > CPT_REPLAN:
             plan2 = self._plan_doc(plan.idx, plan.path, text, self.cpt)
             self.store.save_doc(ctx.task_id, plan.idx, str(plan.path), plan.name, plan2.chars, plan2.cpt, plan2.win_chars, plan2.windows)
             plan2.bad_utf8 = plan.bad_utf8
             self.plans[plan.idx] = plan2
             plan = plan2
             self._set_total()
-        if retry_jobs is None:
+        if retry_jobs is None and self.hybrid:
+            rows = [w for w in self.store.windows(ctx.task_id, plan.idx) if w["sub"] == 0]
+            jobs = [(w["idx"], 0, w["start"], w["end"]) for w in rows]
+        elif retry_jobs is None:
             base = list(W.windows(text, plan.win_chars, self._overlap_chars(plan)))
             jobs = [(i, 0, s, e) for i, (s, e) in enumerate(base)]
         else:
@@ -458,7 +534,7 @@ class ScanRun:
         Ошибки не важны: Ollama могла быть уже остановлена. Приложение закрывается — выгружать некогда (и незачем: его остановит Job)."""
         if not self.so["unload_after"] or self.ctx._rt.shutting_down:
             return
-        for name in {self.llm, self.llm_final}:
+        for name in {self.llm, self.llm_final} | ({self.embed_model} if self.hybrid and self.embed_model else set()):
             try:
                 await asyncio.shield(self.ollama.client.unload(name))
             except (OllamaError, asyncio.CancelledError, OSError):
@@ -473,6 +549,8 @@ class ScanRun:
                 "errors": self.errors, "empty": self.empty, "cut": self.cut, "findings": len(findings),
                 "parallel": so["parallel"], "num_ctx": self.num_ctx, "cpt": round(self.cpt, 3), "scan_seconds": round(scan_seconds, 2),
                 "sec_per_window": round(sum(self.call_seconds) / len(self.call_seconds), 3) if self.call_seconds else None}
+        if self.hybrid:
+            stat["hybrid"] = self.hyb
         if self.truncated:
             ctx.warn("PROMPT_TRUNCATED", count=self.truncated, num_ctx=self.num_ctx)
         if self.cut:

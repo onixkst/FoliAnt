@@ -108,3 +108,37 @@ def test_textmatch_pure_logic_in_node():
         pytest.skip("нет Node")
     r = subprocess.run([node, str(ROOT / "tests" / "browser" / "textmatch.test.mjs")], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and "TEXTMATCH OK" in r.stdout, r.stdout + r.stderr
+
+
+def test_e2e_m4_index_rag_hybrid_words(tmp_path):
+    import shutil
+
+    from app.docling.docs import DocStore
+    node, env = _node_env()
+    cfg = AppConfig(data_dir=tmp_path / "demo", demo=True)
+    srv = ServerThread(cfg)
+    srv.start()
+    try:
+        md_dir = tmp_path / "Готовые md"
+        src_dir = tmp_path / "Исходники"
+        md_dir.mkdir()
+        src_dir.mkdir()
+        for name in ("ru_manual", "en_guide", "no_markers"):
+            shutil.copy(DATA / "md" / f"{name}.md", md_dir / f"{name}.md")
+        shutil.copy(DATA / "pdf" / "ru_manual.pdf", src_dir / "ru_manual.pdf")
+        store = DocStore(srv.app.state.svc.db)
+        for name, src, pages in (("ru_manual", src_dir / "ru_manual.pdf", 6), ("en_guide", None, 4), ("no_markers", None, None)):
+            store.upsert(str(md_dir / f"{name}.md"), src_path=str(src) if src else None, sha256=None, src_size=None, src_mtime=None,
+                         pages=pages, paginated=name != "no_markers", settings={}, quality={})
+        shots = tmp_path / "shots"
+        shots.mkdir()
+        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_m4.js"), srv.url, str(shots)],
+                           env=env, capture_output=True, text=True, timeout=300)
+        keep = os.environ.get("DOCLENS_SHOTS")
+        if keep:
+            os.makedirs(keep, exist_ok=True)
+            for f in shots.glob("*.png"):
+                shutil.copy(f, keep)
+        assert r.returncode == 0 and "E2E M4 OK" in r.stdout, r.stdout + r.stderr
+    finally:
+        srv.stop()

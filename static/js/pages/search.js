@@ -12,7 +12,8 @@ import { WarningList } from '../components/warnings.js';
 import { pickPaths, nativeAvailable, pickNative } from '../components/filepicker.js';
 import { loadModels, saveSetting } from '../models-api.js';
 import { loadDocs } from '../docling-api.js';
-import { loadSearchOptions, saveScanOptions, saveTargets } from '../search-api.js';
+import { loadSearchOptions, saveScanOptions, saveTargets, saveRagOptions } from '../search-api.js';
+import { IndexCard, RagOptions } from '../components/search/rag.js';
 
 const SEP = /[\\/]/;
 const baseName = (p) => p.split(SEP).pop();
@@ -72,7 +73,7 @@ function Scope({ targets }) {
 // --- Параметры скана ----------------------------------------------------------------------------------------------
 const NUM = [['window_size', 'scan_window_size'], ['overlap', 'scan_overlap'], ['parallel', 'scan_parallel'], ['final_num_predict', 'scan_final_num_predict']];
 
-function ScanOptions({ so, spec, onChange }) {
+function ScanOptions({ so, spec, onChange, mode }) {
   const defs = Object.fromEntries((spec?.defs || []).map((d) => [d.key, d]));
   const set = (k, v) => onChange({ ...so, [k]: v });
   const [open, setOpen] = useState(false);
@@ -82,6 +83,13 @@ function ScanOptions({ so, spec, onChange }) {
   const num = (key, help) => field(key, help, html`<input id=${`so-${key}`} class="input" type="number" min=${defs[key]?.min} max=${defs[key]?.max} value=${so[key]}
     onInput=${(e) => e.target.value !== '' && set(key, Number(e.target.value))} />`);
   return html`<section class="card"><h2>${t('search.scan_opts')}</h2>
+    ${mode === 'rag' ? html`<div class="params-grid cols2">
+        ${field('answer_lang', 'scan_answer_lang', html`<select id="so-answer_lang" class="input" value=${so.answer_lang} onChange=${(e) => set('answer_lang', e.target.value)}>
+          ${(defs.answer_lang?.options || []).map((o) => html`<option value=${o}>${t(`scan.lang.${o}`)}</option>`)}</select>`)}
+        ${field('citations', 'scan_citations', html`<${Switch} checked=${so.citations} onChange=${(v) => set('citations', v)} />`)}
+        ${num('final_num_predict', 'scan_final_num_predict')}
+        ${field('no_think', 'scan_no_think', html`<${Switch} checked=${so.no_think} onChange=${(v) => set('no_think', v)} />`)}</div>
+      <details class="adv-details"><summary>${t('search.prompts')}</summary><${PromptEditor} so=${so} spec=${spec} onChange=${onChange} mode="rag" /></details>` : html`
     <div class="params-grid cols2">
       ${field('window_size', 'scan_window_size', html`<input id="so-window_size" class="input" type="number" min=${defs.window_size?.min} max=${defs.window_size?.max} value=${so.window_size}
           onInput=${(e) => e.target.value !== '' && set('window_size', Number(e.target.value))} />
@@ -109,12 +117,12 @@ function ScanOptions({ so, spec, onChange }) {
           onInput=${(e) => e.target.value !== '' && set('citations_threshold', Number(e.target.value))} />`)}
         ${field('none_words', 'scan_none_words', html`<input id="so-none_words" class="input" value=${so.none_words} onInput=${(e) => set('none_words', e.target.value)} />`)}
       </div>
-      <${PromptEditor} so=${so} spec=${spec} onChange=${onChange} />
-    </details>
+      <${PromptEditor} so=${so} spec=${spec} onChange=${onChange} mode=${mode} />
+    </details>`}
   </section>`;
 }
 
-function PromptEditor({ so, spec, onChange }) {
+function PromptEditor({ so, spec, onChange, mode }) {
   if (!spec) return null;
   const set = (k, v) => {
     const prompts = { ...(so.prompts || {}) };
@@ -123,7 +131,7 @@ function PromptEditor({ so, spec, onChange }) {
   };
   return html`<div class="prompts"><h4>${t('search.prompts')} <${HelpButton} id="scan_prompts" /></h4>
     <p class="muted small-text">${t('search.prompts_hint', { list: spec.placeholders.map((p) => `{${p}}`).join(' ') })}</p>
-    ${spec.prompt_keys.map((k) => {
+    ${spec.prompt_keys.filter((k) => (mode === 'rag') === (k.startsWith('rag_') || k === 'lang')).map((k) => {
       const custom = so.prompts && so.prompts[k] !== undefined;
       return html`<div class="prompt-row"><label for=${`pr-${k}`}>${t(`scan.prompt.${k}`)}${custom ? html` <span class="cap flag-ok">${t('search.prompt_custom')}</span>` : null}</label>
         <textarea id=${`pr-${k}`} class="input mono" rows=${k.endsWith('user') || k === 'user' ? 5 : 2} value=${custom ? so.prompts[k] : spec.prompt_defaults[k]}
@@ -133,18 +141,19 @@ function PromptEditor({ so, spec, onChange }) {
 }
 
 // --- Сводка и запуск ------------------------------------------------------------------------------------------------
-function Summary({ plan, busy, error }) {
+function Summary({ plan, busy, error, mode }) {
   if (error) return html`<p class="err-text">${error}</p>`;
   if (!plan) return html`<p class="muted">${busy ? t('search.summary_loading') : t('search.summary_none')}</p>`;
   const est = plan.est_seconds;
   return html`<div class="summary" aria-live="polite">
     <div class="summary-grid">
       <div><span class="muted">${t('search.sum.files')}</span><b>${plan.files}</b></div>
-      <div><span class="muted">${t('search.sum.windows')}</span><b>${plan.approx ? '≈ ' : ''}${plan.windows}</b></div>
+      ${mode === 'scan' || mode === 'hybrid' ? html`<div><span class="muted">${t(mode === 'hybrid' ? 'search.sum.windows_possible' : 'search.sum.windows')}</span><b>${plan.approx ? '≈ ' : ''}${plan.windows}</b></div>` : null}
+      ${plan.index ? html`<div><span class="muted">${t('search.sum.index')}</span><b>${plan.index.fresh} / ${plan.index.total}</b></div>` : null}
       <div><span class="muted">${t('search.sum.chars')}</span><b>${Math.round(plan.chars / 1000)} ${t('search.sum.k')}</b></div>
-      <div><span class="muted">${t('search.sum.time')}</span><b>${est ? `≈ ${formatDuration(est)}` : t('search.sum.time_unknown')}</b></div>
+      ${mode === 'scan' ? html`<div><span class="muted">${t('search.sum.time')}</span><b>${est ? `≈ ${formatDuration(est)}` : t('search.sum.time_unknown')}</b></div>` : null}
     </div>
-    ${est ? html`<p class="muted small-text">${t('search.sum.time_hint', { s: plan.sec_per_window.toFixed(1) })}</p>` : html`<p class="muted small-text">${t('search.sum.time_none_hint')}</p>`}
+    ${mode === 'scan' && est ? html`<p class="muted small-text">${t('search.sum.time_hint', { s: plan.sec_per_window.toFixed(1) })}</p>` : mode === 'scan' ? html`<p class="muted small-text">${t('search.sum.time_none_hint')}</p>` : null}
     ${plan.unreadable?.length ? html`<p class="err-text">${t('search.sum.unreadable', { names: plan.unreadable.slice(0, 3).join(', ') })}</p>` : null}
     <${WarningList} warnings=${plan.warnings} withFixes=${true} />
   </div>`;
@@ -163,29 +172,41 @@ export function SearchPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [starting, setStarting] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const targets = settings['search.targets'] || [];
   const so = settings['scan.options'];
+  const rag = settings['rag.options'];
   const params = settings['model.params'];
+  const mode = settings['search.mode'] || 'scan';
   const llm = settings['models.llm'];
   const llmFinal = settings['models.llm_final'];
+  const embed = settings['models.embed'];
 
   useEffect(() => { loadModels(false).catch(() => {}); loadSearchOptions().catch(() => {}); }, []);
 
-  const body = () => ({ question: draft.question, targets, mode: 'scan', llm, llm_final: llmFinal, params, scan: so });
-  const key = JSON.stringify([draft.question.trim() === '', targets, llm, llmFinal, params, so, ollama?.state, models && models.length]);
+  const body = () => ({ question: draft.question, targets, mode, llm, llm_final: llmFinal, embed_model: embed, params, scan: so, rag });
+  const key = JSON.stringify([draft.question.trim() === '', targets, mode, llm, llmFinal, embed, params, so, rag, ollama?.state, models && models.length]);
+  const loadPlan = async (my) => {
+    try {
+      const p = await post('/search/plan', body());
+      if (my === planSeq) { setPlan(p); setError(null); }
+    } catch (e) { if (my === planSeq) { setError(e.detail?.message || e.message); setPlan(null); } }
+    if (my === planSeq) setBusy(false);
+  };
   useEffect(() => {                                     // сводка пересчитывается с задержкой
-    if (!so || !params) return undefined;
+    if (!so || !params || !rag) return undefined;
     const my = ++planSeq;
     setBusy(true);
-    const timer = setTimeout(async () => {
-      try {
-        const p = await post('/search/plan', body());
-        if (my === planSeq) { setPlan(p); setError(null); }
-      } catch (e) { if (my === planSeq) { setError(e.detail?.message || e.message); setPlan(null); } }
-      if (my === planSeq) setBusy(false);
-    }, 600);
+    setPreview(null);
+    const timer = setTimeout(() => loadPlan(my), 600);
     return () => clearTimeout(timer);
   }, [key]);
+  useEffect(() => {                                     // «Исправить» у предупреждения INDEX_STALE
+    const h = () => buildIndex();
+    window.addEventListener('doclens-build-index', h);
+    return () => window.removeEventListener('doclens-build-index', h);
+  });
 
   const start = async () => {
     setStarting(true);
@@ -199,43 +220,77 @@ export function SearchPage() {
     }
     setStarting(false);
   };
+  const buildIndex = async () => {
+    try {
+      const r = await post('/index/build', body());
+      location.hash = `#/task/${r.task.id}`;
+    } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+  };
+  const clearIndex = async () => {
+    if (!window.confirm(t('index.clear_confirm'))) return;
+    try {
+      await post('/index/clear', { targets, glob: so.glob });
+      toast('success', 'index.cleared');
+      planSeq += 1; await loadPlan(planSeq);
+    } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+  };
+  const runPreview = async () => {
+    setPreviewBusy(true);
+    try { setPreview(await post('/search/preview', body())); }
+    catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    setPreviewBusy(false);
+  };
   const setDraft = (patch) => setState({ searchDraft: { ...draft, ...patch } });
   const applyPreset = (name, preset) => {
     const s = preset.search || {};
     saveScanOptions({ ...so, window_size: s.window_size ?? so.window_size, overlap: s.overlap ?? so.overlap }, 0);
   };
-  if (!so || !params) return html`<${PageHeader} title=${t('nav.search')} />`;
+  const setMode = (m) => saveSetting('search.mode', m);
+  if (!so || !params || !rag) return html`<${PageHeader} title=${t('nav.search')} />`;
   const canStart = plan && !plan.blocked && !starting;
   const reasons = plan && plan.blocked ? (plan.reasons || []).filter((r) => r !== 'warnings') : [];
+  const needsLlm = mode === 'scan' || mode === 'hybrid' || (mode === 'rag' && !rag.no_llm);
+  const quick = plan && plan.files ? t('search.quick_sum', { files: plan.files, windows: plan.windows }) : '';
   return html`<${PageHeader} title=${t('nav.search')} />
     <section class="card">
       <label for="q" class="label">${t('search.question')}</label>
-      <textarea id="q" class="input question" rows="3" placeholder=${t('search.question_ph')} value=${draft.question}
+      <textarea id="q" class="input question" rows="3" placeholder=${t(mode === 'words' ? 'search.question_ph_words' : 'search.question_ph')} value=${draft.question}
         onInput=${(e) => setDraft({ question: e.target.value })}
         onKeyDown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canStart) start(); }}></textarea>
       <div class="row">
         <span class="muted">${t('search.mode')}</span> <${HelpButton} id="search_mode" />
-        <${Segmented} value="scan" ariaLabel=${t('search.mode')} onChange=${() => {}}
-          options=${[{ value: 'scan', label: t('search.mode.scan') },
-            { value: 'rag', label: t('search.mode.rag'), title: t('search.mode.later') },
-            { value: 'hybrid', label: t('search.mode.hybrid'), title: t('search.mode.later') }]} />
-        <span class="muted small-text">${t('search.mode.later')}</span>
+        <${Segmented} value=${mode} ariaLabel=${t('search.mode')} onChange=${setMode}
+          options=${['scan', 'rag', 'hybrid', 'words'].map((m) => ({ value: m, label: t(`search.mode.${m}`), title: t(`search.mode.${m}.desc`) }))} />
         <span class="spacer"></span>
         <button type="button" class="btn primary" disabled=${!canStart} onClick=${start}><${Icon} name="search" size=${15} /> ${t('search.run')}</button>
       </div>
-      <p class="muted small-text quick-sum" aria-live="polite">${plan && plan.files ? t('search.quick_sum', { files: plan.files, windows: plan.windows }) + (plan.est_seconds ? ` · ≈ ${formatDuration(plan.est_seconds)}` : '') : ''}
+      <p class="muted small-text quick-sum" aria-live="polite">${quick}${plan && plan.est_seconds ? ` · ≈ ${formatDuration(plan.est_seconds)}` : ''}
         ${reasons.length ? reasons.map((r) => t(`search.blocked.${r}`)).join(' · ') : ''}
         ${plan && plan.blocked && !reasons.length ? t('search.blocked.warnings') : ''}</p>
     </section>
     <${Scope} targets=${targets} />
-    <section class="card"><h2>${t('search.model')}</h2>
+    ${mode !== 'scan' ? html`<${IndexCard} mode=${mode} rag=${rag} spec=${spec?.rag} onRag=${saveRagOptions} embed=${embed} models=${models}
+      plan=${plan} onBuild=${buildIndex} onClear=${clearIndex} busy=${busy} />` : null}
+    <${RagOptions} mode=${mode} rag=${rag} spec=${spec?.rag} onRag=${saveRagOptions} preview=${preview} previewBusy=${previewBusy}
+      onPreview=${runPreview} canPreview=${Boolean(draft.question.trim()) && plan?.index?.fresh > 0} />
+    ${needsLlm ? html`<section class="card"><h2>${t('search.model')}</h2>
       <div class="row first"><label class="inline">${t('search.llm')}
           <${ModelSelect} models=${models} kind="llm" value=${llm} onChange=${(v) => saveSetting('models.llm', v)} /></label>
-        <label class="inline">${t('search.llm_final')}
-          <${ModelSelect} models=${models} kind="llm" value=${llmFinal} emptyLabel=${t('search.same_model')} onChange=${(v) => saveSetting('models.llm_final', v)} /></label>
+        ${mode !== 'rag' ? html`<label class="inline">${t('search.llm_final')}
+          <${ModelSelect} models=${models} kind="llm" value=${llmFinal} emptyLabel=${t('search.same_model')} onChange=${(v) => saveSetting('models.llm_final', v)} /></label>` : null}
         <a href="#/models">${t('nav.models')}</a></div>
       <details class="adv-details"><summary>${t('search.model_params')}</summary><${ParamsPanel} onPreset=${applyPreset} /></details>
-    </section>
-    <${ScanOptions} so=${so} spec=${spec} onChange=${saveScanOptions} />
-    <section class="card"><h2>${t('search.summary')}</h2><${Summary} plan=${plan} busy=${busy} error=${error} /></section>`;
+    </section>` : null}
+    ${needsLlm ? html`<${ScanOptions} so=${so} spec=${spec} onChange=${saveScanOptions} mode=${mode} />` : html`<${FilesOptions} so=${so} onChange=${saveScanOptions} />`}
+    <section class="card"><h2>${t('search.summary')}</h2><${Summary} plan=${plan} busy=${busy} error=${error} mode=${mode} /></section>`;
+}
+
+function FilesOptions({ so, onChange }) {
+  const set = (k, v) => onChange({ ...so, [k]: v });
+  return html`<section class="card"><h2>${t('search.files_opts')}</h2><div class="params-grid cols2">
+    <div class="param-row"><label for="so-glob">${t('scan.opt.glob')} <code class="pname">glob</code></label>
+      <div class="param-control"><input id="so-glob" class="input" value=${so.glob} onInput=${(e) => set('glob', e.target.value)} /><${HelpButton} id="scan_glob" /></div></div>
+    <div class="param-row"><label>${t('scan.opt.recursive')}</label>
+      <div class="param-control"><${Switch} checked=${so.recursive} onChange=${(v) => set('recursive', v)} /><${HelpButton} id="scan_recursive" /></div></div>
+  </div></section>`;
 }

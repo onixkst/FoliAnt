@@ -62,12 +62,21 @@ class ScanStore:
                 fid = cur.lastrowid
         return fid
 
+    def add_finding(self, task_id: str, doc_idx: int, idx: int, doc: str, md_path: str, page_lo: int | None, page_hi: int | None,
+                    where: str, text: str, model: str | None, extra: dict[str, Any]) -> int:
+        cur = self.db.execute(
+            "INSERT INTO findings(task_id, doc_idx, idx, sub, doc, md_path, page_lo, page_hi, where_txt, text, model, created, extra_json) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (task_id, doc_idx, idx, 0, doc, md_path, page_lo, page_hi, where, text, model, time.time(), dumps(extra)))
+        return int(cur.lastrowid)
+
     # --- находки ---------------------------------------------------------------
     @staticmethod
     def _finding(r: dict[str, Any]) -> dict[str, Any]:
         r = dict(r)
         r["quotes"] = loads(r.pop("quotes_json"), [])
         r["where"] = r.pop("where_txt")
+        r.update(loads(r.pop("extra_json", None), {}))
         return r
 
     def findings(self, task_id: str, *, offset: int = 0, limit: int = 100000) -> list[dict[str, Any]]:

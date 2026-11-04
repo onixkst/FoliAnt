@@ -164,3 +164,14 @@ def test_verify_env_scan_checks_skip_when_ollama_is_down():
     verify_env.RESULTS.clear()
     verify_env.check_ollama_scan("http://127.0.0.1:1", None)
     assert {r["code"]: r["status"] for r in verify_env.RESULTS} == {"V40": "SKIP", "V41": "SKIP", "V42": "SKIP"}
+
+
+def test_verify_env_embedding_quality_check(fake_ollama):
+    import verify_env
+    verify_env.RESULTS.clear()
+    verify_env.check_embedding_quality(fake_ollama)
+    r = {x["code"]: x for x in verify_env.RESULTS}["V43"]
+    assert r["status"] == "OK" and "размерность" in r["detail"]
+    verify_env.RESULTS.clear()
+    verify_env.check_embedding_quality("http://127.0.0.1:1")
+    assert {x["code"]: x["status"] for x in verify_env.RESULTS}["V43"] == "WARN"

@@ -71,7 +71,7 @@ function applyHighlights(textLayer, queries) {
   return byItem.size;
 }
 
-export function PdfViewer({ docId, page, highlights = [], onFailed }) {
+export function PdfViewer({ docId, page, pageHi, highlights = [], onFailed }) {
   const [pdf, setPdf] = useState(null);
   const [num, setNum] = useState(page || 1);
   const [zoom, setZoom] = useState('fit');
@@ -133,6 +133,8 @@ export function PdfViewer({ docId, page, highlights = [], onFailed }) {
       if (token.current !== my) return;
       const n = applyHighlights(tl, queries);
       setHits(queries.length ? n : null);
+      // фрагмент занимает несколько страниц, а слова встречаются дальше: переходим к первой странице с подсветкой
+      if (highlights.length && n === 0 && pageHi && num < pageHi && num >= (page || 1)) { setNum(num + 1); return; }
       const first = host.querySelector('mark.pdf-hit');
       if (first && box.current && highlights.length) first.scrollIntoView({ block: 'center', inline: 'nearest' });
       setStatus('ready');

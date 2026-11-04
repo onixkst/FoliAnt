@@ -74,6 +74,8 @@ export async function applyFix(fix) {
     await startOllama();
   } else if (fix.kind === 'unload_models') {
     await unloadModels(null);
+  } else if (fix.kind === 'build_index') {
+    window.dispatchEvent(new Event('doclens-build-index'));
   } else if (fix.kind === 'open_page') {
     location.hash = `#/${fix.page}`;
   }

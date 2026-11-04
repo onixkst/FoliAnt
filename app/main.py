@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from . import APP_NAME, __version__
-from .api import app_api, docling_api, fs_api, ollama_api, search_api, settings_api, system, tasks_api
+from .api import app_api, docling_api, fs_api, index_api, ollama_api, search_api, settings_api, system, tasks_api
 from .config import AppConfig
 from .core.db import Database
 from .core.events import EventBus
@@ -22,6 +22,7 @@ from .docling import tasks as docling_tasks
 from .docling.service import DoclingService
 from .ollama.service import OllamaService
 from .scan import engine as scan_engine
+from .rag import indexer as rag_indexer, search_tasks as rag_tasks
 from .demo import task as demo_task
 from .security import SecurityMiddleware
 from .services import Services
@@ -59,6 +60,9 @@ def create_app(cfg: AppConfig) -> FastAPI:
         tasks.register(docling_tasks.convert_kind(docling))
         tasks.register(docling_tasks.redo_kind(docling))
         tasks.register(scan_engine.scan_kind(ollama, db, docling))
+        tasks.register(rag_indexer.index_kind(ollama, db))
+        tasks.register(rag_tasks.rag_kind(ollama, db))
+        tasks.register(rag_tasks.words_kind(db))
         await tasks.start()
         watcher = asyncio.create_task(_idle_watcher(app, cfg, bus, tasks))
         try:
@@ -86,6 +90,7 @@ def create_app(cfg: AppConfig) -> FastAPI:
     app.include_router(ollama_api.router, prefix="/api")
     app.include_router(docling_api.router, prefix="/api")
     app.include_router(search_api.router, prefix="/api")
+    app.include_router(index_api.router, prefix="/api")
     app.mount("/", StaticFiles(directory=cfg.static_dir, html=True), name="static")
     app.add_middleware(SecurityMiddleware, token=cfg.token)
     return app

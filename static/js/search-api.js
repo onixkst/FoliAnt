@@ -31,6 +31,15 @@ export function saveScanOptions(next, delay = 450) {
     .catch((e) => toast('error', 'toast.setting_failed', { reason: e.detail?.message || e.message })), delay);
 }
 
+let ragTimer = null;
+// Параметры индекса и RAG: мгновенно в интерфейсе, на сервер — с задержкой
+export function saveRagOptions(next, delay = 450) {
+  setState({ settings: { ...state.settings, 'rag.options': next } });
+  clearTimeout(ragTimer);
+  ragTimer = setTimeout(() => put('/settings', { values: { 'rag.options': next } })
+    .catch((e) => toast('error', 'toast.setting_failed', { reason: e.detail?.message || e.message })), delay);
+}
+
 export function saveTargets(targets) {
   setState({ settings: { ...state.settings, 'search.targets': targets } });
   put('/settings', { values: { 'search.targets': targets } }).catch(() => {});
@@ -42,6 +51,13 @@ export async function retryScan(id, kind, shrink) {
     location.hash = `#/task/${r.task.id}`;
     return r.task;
   } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); return null; }
+}
+
+export async function expandToFullScan(id) {
+  try {
+    const r = await post(`/search/${id}/expand`);
+    location.hash = `#/task/${r.task.id}`;
+  } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
 }
 
 // Ссылка вида [файл, стр. 5] или [файл, стр. 5-7] в тексте ответа

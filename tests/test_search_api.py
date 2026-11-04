@@ -50,7 +50,8 @@ def test_scan_start_validation(sc):
     def post(**kw):
         return sc.post("/api/search/scan", json=body(sc, **kw))
     assert post(question="  ").json()["detail"]["code"] == "no_question"
-    assert post(mode="rag").status_code == 409 and post(mode="hybrid").json()["detail"]["code"] == "mode_unavailable"
+    assert post(mode="bogus").json()["detail"]["code"] == "bad_mode"
+    assert post(mode="rag").status_code == 409 and post(mode="hybrid").status_code == 409        # индекса и эмбеддинг-модели ещё нет
     assert post(targets=[str(sc.docs_dir / "нет")]).json()["detail"]["code"] == "no_files"
     assert post(llm="").json()["detail"]["code"] == "no_model" or post(llm="").status_code == 422
     r = post(scan={"parallel": 99})
