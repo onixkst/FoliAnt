@@ -12,7 +12,7 @@ import { WarningList } from '../components/warnings.js';
 import { pickPaths, nativeAvailable, pickNative } from '../components/filepicker.js';
 import { loadModels, saveSetting } from '../models-api.js';
 import { loadDocs } from '../docling-api.js';
-import { loadSearchOptions, saveScanOptions, saveTargets, saveRagOptions } from '../search-api.js';
+import { loadSearchOptions, saveScanOptions, saveTargets, saveRagOptions, saveCompareOptions } from '../search-api.js';
 import { IndexCard, RagOptions } from '../components/search/rag.js';
 
 const SEP = /[\\/]/;
@@ -141,7 +141,7 @@ function PromptEditor({ so, spec, onChange, mode }) {
 }
 
 // --- Сводка и запуск ------------------------------------------------------------------------------------------------
-function Summary({ plan, busy, error, mode }) {
+function Summary({ plan, busy, error, mode, cmp }) {
   if (error) return html`<p class="err-text">${error}</p>`;
   if (!plan) return html`<p class="muted">${busy ? t('search.summary_loading') : t('search.summary_none')}</p>`;
   const est = plan.est_seconds;
@@ -154,6 +154,8 @@ function Summary({ plan, busy, error, mode }) {
       ${mode === 'scan' ? html`<div><span class="muted">${t('search.sum.time')}</span><b>${est ? `≈ ${formatDuration(est)}` : t('search.sum.time_unknown')}</b></div>` : null}
     </div>
     ${mode === 'scan' && est ? html`<p class="muted small-text">${t('search.sum.time_hint', { s: plan.sec_per_window.toFixed(1) })}</p>` : mode === 'scan' ? html`<p class="muted small-text">${t('search.sum.time_none_hint')}</p>` : null}
+    ${cmp && plan.compare ? html`<p class="cmp-sum"><b>${t('cmp.sum', { n: plan.compare.n, all: plan.compare.n_all })}</b>
+        ${plan.compare.est_seconds ? ` · ${t('cmp.sum_time', { a: formatDuration(plan.compare.est_a), b: formatDuration(plan.compare.est_b), total: formatDuration(plan.compare.est_seconds) })}` : ` · ${t('cmp.sum_time_unknown')}`}</p>` : null}
     ${plan.unreadable?.length ? html`<p class="err-text">${t('search.sum.unreadable', { names: plan.unreadable.slice(0, 3).join(', ') })}</p>` : null}
     <${WarningList} warnings=${plan.warnings} withFixes=${true} />
   </div>`;
@@ -182,11 +184,15 @@ export function SearchPage() {
   const llm = settings['models.llm'];
   const llmFinal = settings['models.llm_final'];
   const embed = settings['models.embed'];
+  const llmB = settings['models.llm_b'];
+  const cmpOpts = settings['compare.options'];
+  const cmpOn = Boolean(draft.compare) && (mode === 'scan' || mode === 'hybrid');
 
   useEffect(() => { loadModels(false).catch(() => {}); loadSearchOptions().catch(() => {}); }, []);
 
-  const body = () => ({ question: draft.question, targets, mode, llm, llm_final: llmFinal, embed_model: embed, params, scan: so, rag });
-  const key = JSON.stringify([draft.question.trim() === '', targets, mode, llm, llmFinal, embed, params, so, rag, ollama?.state, models && models.length]);
+  const body = () => ({ question: draft.question, targets, mode, llm, llm_final: llmFinal, embed_model: embed, params, scan: so, rag,
+    ...(cmpOn ? { llm_b: llmB, compare: cmpOpts } : {}) });
+  const key = JSON.stringify([draft.question.trim() === '', targets, mode, llm, llmFinal, embed, params, so, rag, cmpOn, llmB, cmpOpts, ollama?.state, models && models.length]);
   const loadPlan = async (my) => {
     try {
       const p = await post('/search/plan', body());
@@ -195,7 +201,7 @@ export function SearchPage() {
     if (my === planSeq) setBusy(false);
   };
   useEffect(() => {                                     // сводка пересчитывается с задержкой
-    if (!so || !params || !rag) return undefined;
+    if (!so || !params || !rag || !cmpOpts) return undefined;
     const my = ++planSeq;
     setBusy(true);
     setPreview(null);
@@ -211,7 +217,7 @@ export function SearchPage() {
   const start = async () => {
     setStarting(true);
     try {
-      const r = await post('/search/scan', body());
+      const r = await post(cmpOn ? '/search/compare' : '/search/scan', body());
       location.hash = `#/task/${r.task.id}`;
     } catch (e) {
       const d = e.detail || {};
@@ -246,7 +252,7 @@ export function SearchPage() {
     saveScanOptions({ ...so, window_size: s.window_size ?? so.window_size, overlap: s.overlap ?? so.overlap }, 0);
   };
   const setMode = (m) => saveSetting('search.mode', m);
-  if (!so || !params || !rag) return html`<${PageHeader} title=${t('nav.search')} />`;
+  if (!so || !params || !rag || !cmpOpts) return html`<${PageHeader} title=${t('nav.search')} />`;
   const canStart = plan && !plan.blocked && !starting;
   const reasons = plan && plan.blocked ? (plan.reasons || []).filter((r) => r !== 'warnings') : [];
   const needsLlm = mode === 'scan' || mode === 'hybrid' || (mode === 'rag' && !rag.no_llm);
@@ -262,7 +268,7 @@ export function SearchPage() {
         <${Segmented} value=${mode} ariaLabel=${t('search.mode')} onChange=${setMode}
           options=${['scan', 'rag', 'hybrid', 'words'].map((m) => ({ value: m, label: t(`search.mode.${m}`), title: t(`search.mode.${m}.desc`) }))} />
         <span class="spacer"></span>
-        <button type="button" class="btn primary" disabled=${!canStart} onClick=${start}><${Icon} name="search" size=${15} /> ${t('search.run')}</button>
+        <button type="button" class="btn primary" disabled=${!canStart} onClick=${start}><${Icon} name="search" size=${15} /> ${t(cmpOn ? 'cmp.run' : 'search.run')}</button>
       </div>
       <p class="muted small-text quick-sum" aria-live="polite">${quick}${plan && plan.est_seconds ? ` · ≈ ${formatDuration(plan.est_seconds)}` : ''}
         ${reasons.length ? reasons.map((r) => t(`search.blocked.${r}`)).join(' · ') : ''}
@@ -274,15 +280,36 @@ export function SearchPage() {
     <${RagOptions} mode=${mode} rag=${rag} spec=${spec?.rag} onRag=${saveRagOptions} preview=${preview} previewBusy=${previewBusy}
       onPreview=${runPreview} canPreview=${Boolean(draft.question.trim()) && plan?.index?.fresh > 0} />
     ${needsLlm ? html`<section class="card"><h2>${t('search.model')}</h2>
-      <div class="row first"><label class="inline">${t('search.llm')}
+      <div class="row first"><label class="inline">${cmpOn ? t('cmp.model_a') : t('search.llm')}
           <${ModelSelect} models=${models} kind="llm" value=${llm} onChange=${(v) => saveSetting('models.llm', v)} /></label>
-        ${mode !== 'rag' ? html`<label class="inline">${t('search.llm_final')}
+        ${cmpOn ? html`<label class="inline">${t('cmp.model_b')}
+          <${ModelSelect} models=${models} kind="llm" value=${llmB} onChange=${(v) => saveSetting('models.llm_b', v)} /></label>` : null}
+        ${mode !== 'rag' && !cmpOn ? html`<label class="inline">${t('search.llm_final')}
           <${ModelSelect} models=${models} kind="llm" value=${llmFinal} emptyLabel=${t('search.same_model')} onChange=${(v) => saveSetting('models.llm_final', v)} /></label>` : null}
         <a href="#/models">${t('nav.models')}</a></div>
+      ${mode === 'scan' || mode === 'hybrid' ? html`<div class="row"><${Switch} checked=${cmpOn} onChange=${(v) => setDraft({ compare: v })} label=${t('cmp.toggle')} /><${HelpButton} id="compare_models" /></div>` : null}
       <details class="adv-details"><summary>${t('search.model_params')}</summary><${ParamsPanel} onPreset=${applyPreset} /></details>
     </section>` : null}
+    ${cmpOn ? html`<${CompareCard} opts=${cmpOpts} onChange=${saveCompareOptions} />` : null}
     ${needsLlm ? html`<${ScanOptions} so=${so} spec=${spec} onChange=${saveScanOptions} mode=${mode} />` : html`<${FilesOptions} so=${so} onChange=${saveScanOptions} />`}
-    <section class="card"><h2>${t('search.summary')}</h2><${Summary} plan=${plan} busy=${busy} error=${error} mode=${mode} /></section>`;
+    <section class="card"><h2>${t('search.summary')}</h2><${Summary} plan=${plan} busy=${busy} error=${error} mode=${mode} cmp=${cmpOn} /></section>`;
+}
+
+function CompareCard({ opts, onChange }) {
+  const set = (k, v) => onChange({ ...opts, [k]: v });
+  return html`<section class="card"><h2>${t('cmp.opts')} <${HelpButton} id="compare_models" /></h2>
+    <p class="muted small-text">${t('cmp.opts_hint')}</p>
+    <div class="params-grid cols2">
+      <div class="param-row"><label>${t('cmp.sample_mode')}</label><div class="param-control">
+        <${Segmented} value=${opts.sample_mode} ariaLabel=${t('cmp.sample_mode')} onChange=${(v) => set('sample_mode', v)}
+          options=${['all', 'first', 'random'].map((m) => ({ value: m, label: t(`cmp.sample.${m}`) }))} /><${HelpButton} id="compare_sample" /></div></div>
+      <div class="param-row"><label for="cmp-n">${t('cmp.n')}</label><div class="param-control">
+        <input id="cmp-n" class="input" type="number" min="1" disabled=${opts.sample_mode === 'all'} value=${opts.n} onInput=${(e) => e.target.value !== '' && set('n', Number(e.target.value))} /></div></div>
+      <div class="param-row"><label for="cmp-seed">${t('cmp.seed')}</label><div class="param-control">
+        <input id="cmp-seed" class="input" type="number" min="0" disabled=${opts.sample_mode !== 'random'} value=${opts.seed} onInput=${(e) => e.target.value !== '' && set('seed', Number(e.target.value))} /></div></div>
+      <div class="param-row"><label>${t('cmp.unload_between')}</label><div class="param-control"><${Switch} checked=${opts.unload_between} onChange=${(v) => set('unload_between', v)} /><${HelpButton} id="compare_unload" /></div></div>
+      <div class="param-row"><label>${t('cmp.final')}</label><div class="param-control"><${Switch} checked=${opts.final} onChange=${(v) => set('final', v)} /></div></div>
+    </div></section>`;
 }
 
 function FilesOptions({ so, onChange }) {

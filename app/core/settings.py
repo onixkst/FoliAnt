@@ -12,6 +12,7 @@ from typing import Any
 from ..docling import options as DO
 from ..ollama import params as P
 from ..rag import options as RO
+from ..scan import compare_options as CMP
 from ..scan import options as SO
 from .db import Database, dumps, loads
 from .events import EventBus
@@ -97,6 +98,8 @@ DEFINITIONS: tuple[SettingDef, ...] = (
     SettingDef("docling.options", "json", dict(DO.DEFAULTS), "models", hidden=True, validator=DO.validate_options),
     SettingDef("scan.options", "json", dict(SO.DEFAULTS), "models", hidden=True, validator=SO.validate),
     SettingDef("rag.options", "json", dict(RO.DEFAULTS), "models", hidden=True, validator=RO.validate),
+    SettingDef("compare.options", "json", dict(CMP.DEFAULTS), "models", hidden=True, validator=CMP.validate),
+    SettingDef("models.llm_b", "str", "", "models", hidden=True),
     SettingDef("search.targets", "json", [], "files", hidden=True, validator=lambda v: _str_list(v, 20000)),
     SettingDef("search.mode", "enum", "scan", "files", options=("scan", "rag", "hybrid", "words"), hidden=True),
 )

@@ -101,6 +101,7 @@ def test_dynamic_key_families_exist():
     from app.ollama import params as P
     from app.scan import options as SO, prompts as PR
     from app.rag import options as RO
+    from app.scan import compare_options as CMPO
     families = {
         "state.{}": sorted(FINAL_STATES | ACTIVE_STATES) + ["pausing"],
         "toast.task.{}": sorted(FINAL_STATES),
@@ -145,13 +146,13 @@ def test_dynamic_key_families_exist():
         "scan.prompt.{}": list(PR.PROMPT_KEYS),
         "scan.unit.{}": list(SO.UNITS),
         "search.mode.{}": ["scan", "rag", "hybrid"],
-        "search.blocked.{}": ["no_files", "no_question", "warnings"],
+        "search.blocked.{}": ["no_files", "no_question", "warnings", "compare_mode", "no_model_b", "same_model"],
         "res.cite.{}": ["ok", "near", "bad"],
         "res.col.{}": ["doc", "pages", "finding", "cites", "model"],
         "res.view.{}": list(SO.VIEWS),
         "stage.scan.{}": ["prepare", "scan", "final"],
         "viewer.fb_{}": ["missing", "notpdf", "failed", "nosource"],
-        "task.{}": ["search_scan", "index_build", "search_rag", "search_words"],
+        "task.{}": ["search_scan", "index_build", "search_rag", "search_words", "search_compare"],
         "rag.opt.{}": list(RO.SPEC),
         "rag.opts.{}": ["rag", "hybrid", "words"],
         "rag.words_match.{}": list(RO.WORDS_MATCH),
@@ -161,6 +162,13 @@ def test_dynamic_key_families_exist():
         "stage.index.{}": ["prepare", "chunk", "embed"],
         "stage.search.{}": ["retrieve", "answer"],
         "index.chunks.{}": ["other"],
+        "stage.compare.{}": ["prepare", "model_a", "model_b"],
+        "counter.{}_A": ["found", "truncated", "quotes_ok", "quotes_near", "quotes_bad"],
+        "counter.{}_B": ["found", "truncated", "quotes_ok", "quotes_near", "quotes_bad"],
+        "cmp.sample.{}": list(CMPO.SAMPLE_MODES),
+        "cmp.m.{}": ["windows", "found", "seconds", "sec_per_window", "tokens_per_s", "final_seconds", "verified_pct", "quotes", "truncated", "errors"],
+        "cmp.cls.{}": ["both", "only_a", "only_b", "none", "error", "pending"],
+        "cmp.status.{}": ["ok", "none", "empty", "error", "pending", "skipped"],
         "memory.label.{}": ["app", "docling", "ollama", "ollama_external", "webview", "child"],
         "memory.worker.{}": ["stopped", "warm", "busy"],
     }
@@ -192,7 +200,7 @@ def test_dynamic_key_families_exist():
                "quality_report", "bind_sources", "do_ocr", "ocr_engine", "ocr_langs", "force_full_page_ocr", "accelerator", "tables",
                "formulas_code", "pictures", "images_scale", "output_formats", "doc_timeout", "name_template", "portion_pages",
                "skip_existing", "on_error", "unload_ollama", "recursive", "search_mode", "search_scope", "results_view",
-               *(f"scan_{k}" for k in SO.SPEC if k != "answer_lang_custom"), "scan_prompts", "memory_use", "index_build", "hybrid_risk", "rag_prefixes",
+               *(f"scan_{k}" for k in SO.SPEC if k != "answer_lang_custom"), "scan_prompts", "memory_use", "compare_models", "compare_sample", "compare_unload", "index_build", "hybrid_risk", "rag_prefixes",
                *(f"rag_{k}" for k in RO.SPEC if k not in ("query_prefix", "doc_prefix", "chunk_unit"))):
         assert hk in helps, hk
     for unit in ("windows", "pages", "files", "chunks", "items"):

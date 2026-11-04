@@ -21,7 +21,7 @@ from ..rag import options as RO, search_tasks as rag_tasks
 from ..rag.hybrid import select_spans
 from ..rag.status import index_status, index_warnings
 from ..rag.store import IndexStore
-from ..scan import engine, options as SO, prompts as PR, windows as W
+from ..scan import compare as CMP, engine, options as SO, prompts as PR, windows as W
 from ..scan.store import ScanStore
 from .deps import err, svc
 from .ollama_api import CheckBody, check_warnings
@@ -42,10 +42,12 @@ class ScanBody(BaseModel):
     scan: dict[str, Any] | None = None
     embed_model: str | None = None
     rag: dict[str, Any] | None = None
+    llm_b: str | None = None
+    compare: dict[str, Any] | None = None
 
 
 MODES = ("scan", "rag", "hybrid", "words")
-KINDS = {engine.KIND, rag_tasks.RAG_KIND, rag_tasks.WORDS_KIND}
+KINDS = {engine.KIND, rag_tasks.RAG_KIND, rag_tasks.WORDS_KIND, CMP.KIND}
 
 
 def _kind_for(mode: str) -> str:
@@ -69,7 +71,13 @@ def _resolve(s, body: ScanBody) -> dict[str, Any]:
     except RO.RagOptionError as exc:
         raise err(422, exc.code, str(exc), key=exc.key)
     embed = body.embed_model if body.embed_model is not None else s.settings.get("models.embed")
-    return {"params": params, "scan": so, "llm": llm or "", "llm_final": llm_final or "", "rag": rag, "embed_model": embed or ""}
+    try:
+        cmp_opts = CMP.validate(body.compare if body.compare is not None else s.settings.get("compare.options"))
+    except CMP.CompareOptionError as exc:
+        raise err(422, exc.code, str(exc), key=exc.key)
+    llm_b = body.llm_b if body.llm_b is not None else s.settings.get("models.llm_b")
+    return {"params": params, "scan": so, "llm": llm or "", "llm_final": llm_final or "", "rag": rag, "embed_model": embed or "",
+            "compare": cmp_opts, "llm_b": llm_b or ""}
 
 
 def _count_windows(path: str, win: int, ov: int) -> tuple[int, int, bool]:
@@ -115,6 +123,7 @@ async def search_options(request: Request):
     s = svc(request)
     return {**SO.spec(), "values": s.settings.get("scan.options"), "targets": s.settings.get("search.targets"),
             "rag": {**RO.spec(), "values": s.settings.get("rag.options")}, "embed_model": s.settings.get("models.embed"),
+            "compare": {**CMP.spec(), "values": s.settings.get("compare.options"), "llm_b": s.settings.get("models.llm_b")},
             "mode": s.settings.get("search.mode"), "views": list(SO.VIEWS)}
 
 
@@ -134,6 +143,33 @@ async def _index_part(s, files: list[Path], r: dict[str, Any], mode: str):
     st = await asyncio.to_thread(index_status, s.db, files, r["rag"], model, want_emb and bool(model))
     info = s.ollama.catalog.get(model) if model else None
     return st, index_warnings(st, model, info.context_length if info else None)
+
+
+async def _compare_part(request: Request, s, body: ScanBody, r: dict[str, Any], mode: str, plan: dict[str, Any]):
+    """Сводка сравнения двух моделей: размер выборки, оценка времени «A + B», предупреждения модели B."""
+    so, opt = r["scan"], r["compare"]
+    reasons: list[str] = []
+    if mode not in ("scan", "hybrid"):
+        reasons.append("compare_mode")
+    if not r["llm_b"]:
+        reasons.append("no_model_b")
+    elif r["llm_b"] == r["llm"]:
+        reasons.append("same_model")
+    n_all = plan["windows"]
+    n = n_all if opt["sample_mode"] == "all" else min(opt["n"], n_all) if mode == "scan" else opt["n"]
+    st = ScanStore(s.db)
+    ra = st.recent_rate(r["llm"], int(r["params"]["num_ctx"]), so["parallel"]) if r["llm"] else None
+    rb = st.recent_rate(r["llm_b"], int(r["params"]["num_ctx"]), so["parallel"]) if r["llm_b"] else None
+    est = {"a": n * ra / so["parallel"] if ra else None, "b": n * rb / so["parallel"] if rb else None}
+    warnings: list[dict] = []
+    if r["llm_b"] and r["llm_b"] != r["llm"]:
+        chk = await check_warnings(request, CheckBody(
+            mode="scan", llm=r["llm_b"], llm_final=r["llm_b"], params=r["params"],
+            window={"size": so["window_size"], "unit": so["window_unit"], "overlap": so["overlap"]}, parallel=so["parallel"]))
+        warnings = [{**w, "params": {**(w.get("params") or {}), "side": "B"}} for w in chk["warnings"] if w["code"] != "OLLAMA_DOWN"]
+    return ({"n": n, "n_all": n_all, "rate_a": ra, "rate_b": rb, "est_a": est["a"], "est_b": est["b"],
+             "est_seconds": (est["a"] + est["b"]) if est["a"] and est["b"] else None, "sample_mode": opt["sample_mode"]},
+            warnings, reasons)
 
 
 @router.post("/search/plan")
@@ -173,8 +209,17 @@ async def search_plan(request: Request, body: ScanBody):
         reasons.append("no_question")
     if any(w["level"] == "error" for w in warnings):
         reasons.append("warnings")
+    cmp_info = None
+    if body.compare is not None:
+        cmp_info, cw, creasons = await _compare_part(request, s, body, r, mode, plan)
+        warnings = warnings + cw
+        reasons += creasons
+        blocked = blocked or bool(creasons) or any(w["level"] == "error" for w in cw)
+        if any(w["level"] == "error" for w in cw) and "warnings" not in reasons:
+            reasons.append("warnings")
+        est_seconds = cmp_info["est_seconds"]
     return {**plan, "mode": mode, "est_seconds": est_seconds, "rate_source": "history" if rate else None, "sec_per_window": rate,
-            "warnings": warnings, "estimate": estimate, "blocked": blocked, "reasons": reasons, "index": index}
+            "warnings": warnings, "estimate": estimate, "blocked": blocked, "reasons": reasons, "index": index, "compare": cmp_info}
 
 
 @router.post("/search/preview")
@@ -421,3 +466,85 @@ async def viewer_md(request: Request, md: str, page: int | None = None, start: i
     picked = {p: sections[p] for p in sorted(sections) if lo <= p <= (hi or lo)}
     return {"pages": [{"page": p, "text": t} for p, t in picked.items()], "paginated": True, "available": [min(sections), max(sections)],
             "truncated": False}
+
+
+# --- сравнение двух моделей (п. 8.6) -------------------------------------------------------------------
+@router.post("/search/compare", status_code=201)
+async def search_compare(request: Request, body: ScanBody):
+    s = svc(request)
+    q = body.question.strip()
+    if not q:
+        raise err(422, "no_question", "Вопрос пуст")
+    mode = body.mode if body.mode in ("scan", "hybrid") else None
+    if mode is None:
+        raise err(422, "compare_mode", "Сравнение доступно для режимов «Полный скан» и «Гибрид»")
+    r = _resolve(s, body)
+    if not r["llm"] or not r["llm_b"]:
+        raise err(422, "no_model", "Выберите модели A и B")
+    if r["llm"] == r["llm_b"]:
+        raise err(422, "same_model", "Модели A и B совпадают")
+    files = await asyncio.to_thread(engine.expand_targets, body.targets, r["scan"]["glob"], r["scan"]["recursive"])
+    if not files:
+        raise err(422, "no_files", "По выбранным путям и маске файлов не найдено")
+    blocking: list[dict] = []
+    for model in (r["llm"], r["llm_b"]):
+        check = await check_warnings(request, CheckBody(
+            mode="hybrid" if mode == "hybrid" else "scan", llm=model, llm_final=model, embed=r["embed_model"], params=r["params"],
+            window={"size": r["scan"]["window_size"], "unit": r["scan"]["window_unit"], "overlap": r["scan"]["overlap"]},
+            parallel=r["scan"]["parallel"]))
+        blocking += [w for w in check["warnings"] if w["level"] == "error"]
+    if mode == "hybrid":
+        _, iw = await _index_part(s, files, r, "hybrid")
+        blocking += [w for w in iw if w["level"] == "error"]
+    if blocking:
+        raise err(409, "blocked", "Запуск заблокирован предупреждениями уровня «ошибка»", warnings=blocking)
+    params = {"question": q, "targets": body.targets, "mode": mode, "llm": r["llm"], "llm_b": r["llm_b"], "llm_final": "",
+              "params": r["params"], "scan": r["scan"], "rag": r["rag"], "embed_model": r["embed_model"], "compare": r["compare"]}
+    try:
+        s.settings.set_many({"search.targets": body.targets, "scan.options": r["scan"], "compare.options": r["compare"], "models.llm_b": r["llm_b"]})
+    except SettingError:
+        pass
+    title = (q.lstrip("@") or q)
+    title = title if len(title) <= TITLE_LEN else title[:TITLE_LEN - 1] + "…"
+    return {"task": s.tasks.create(CMP.KIND, params, title)}
+
+
+def _compare_task(s, tid: str) -> dict[str, Any]:
+    t = _task_row(s, tid)
+    if t["kind"] != CMP.KIND:
+        raise err(404, "not_a_comparison", tid)
+    return t
+
+
+@router.get("/search/{task_id}/compare")
+async def compare_report(request: Request, task_id: str):
+    s = svc(request)
+    t = _compare_task(s, task_id)
+    rep = await asyncio.to_thread(CMP.build_report, s.db, task_id)
+    return {"task": t, "question": t["params"].get("question", ""), **rep}
+
+
+class UseBody(BaseModel):
+    side: str
+
+
+@router.post("/search/{task_id}/compare/use")
+async def compare_use(request: Request, task_id: str, body: UseBody):
+    s = svc(request)
+    t = _compare_task(s, task_id)
+    if t["state"] in ACTIVE_STATES:
+        raise err(409, "bad_state", "Сравнение ещё выполняется")
+    if body.side not in ("A", "B"):
+        raise err(422, "bad_side", body.side)
+    try:
+        return await asyncio.to_thread(CMP.use_side, s.db, task_id, body.side)
+    except KeyError:
+        raise err(409, "no_result", "У этой стороны нет результата")
+
+
+@router.get("/search/{task_id}/compare/export")
+async def compare_export(request: Request, task_id: str):
+    s = svc(request)
+    t = _compare_task(s, task_id)
+    text = await asyncio.to_thread(CMP.export_markdown, s.db, task_id, t["params"].get("question", ""))
+    return {"filename": "compare_result.md", "text": text}

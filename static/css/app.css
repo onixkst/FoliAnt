@@ -278,3 +278,21 @@ mark.pdf-hit { background: rgba(255, 214, 0, .55); color: transparent; border-ra
 .src-badges { display: inline-flex; gap: 8px; align-items: center; }
 .cap.src-emb { background: var(--accent-soft); color: var(--accent); } .cap.src-fts { background: var(--ok-soft); color: var(--ok); }
 .cap.src-both { background: var(--accent-soft); color: var(--ok); font-weight: 600; } .cap.src-neighbor { color: var(--muted); }
+
+/* --- сравнение моделей (M5) --- */
+.cmp-metrics td:not(:first-child), .cmp-metrics th:not(:first-child) { width: 34%; font-variant-numeric: tabular-nums; }
+.cmp-bar { display: flex; height: 16px; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); background: var(--surface-2); }
+.cmp-bar span { display: block; height: 100%; width: var(--w, 0); }
+.seg-both, .sw-both { background: var(--ok); } .seg-only_a, .sw-only_a { background: var(--accent); } .seg-only_b, .sw-only_b { background: #b565d9; }
+.seg-none, .sw-none { background: var(--border); } .seg-error, .sw-error { background: var(--err); }
+.cmp-legend { list-style: none; display: flex; gap: 18px; flex-wrap: wrap; margin: 8px 0 0; padding: 0; }
+.cmp-finals { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .cmp-final.chosen { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok); }
+.cmp-window { border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; background: var(--surface); }
+.cmp-window.cls-only_a { border-left: 4px solid var(--accent); } .cmp-window.cls-only_b { border-left: 4px solid #b565d9; }
+.cmp-window.cls-both { border-left: 4px solid var(--ok); } .cmp-window.cls-error { border-left: 4px solid var(--err); }
+.cmp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .cmp-cols h4 { margin: 0 0 4px; }
+.cap.cmp-cls-both { background: var(--ok-soft); color: var(--ok); } .cap.cmp-cls-only_a { background: var(--accent-soft); color: var(--accent); }
+.cap.cmp-cls-only_b { background: #efe0f7; color: #8a3fb0; } .cap.cmp-cls-error { background: var(--err-soft); color: var(--err); }
+.chip.active { border-color: var(--accent); color: var(--accent); } .chips input[type=radio] { margin: 0; }
+.side-badge { background: var(--accent-soft); color: var(--accent); font-weight: 600; } .cmp-sum { margin: 6px 0 0; }
+@media (max-width: 1300px) { .cmp-finals, .cmp-cols { grid-template-columns: 1fr; } }

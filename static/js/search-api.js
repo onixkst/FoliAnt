@@ -17,7 +17,7 @@ export async function loadScanResult(id) {
 // Находка пришла по SSE во время работы: добавляем, если результат уже загружен (дубликаты по id отбрасываем)
 export function appendFinding(id, item) {
   const cur = state.scan[id];
-  if (!cur || cur.findings.some((f) => f.id === item.id)) return;
+  if (item.run || !cur || cur.findings.some((f) => f.id === item.id)) return;   // находки прогонов A/B сравнения в обычный результат не попадают
   const { kind, ...f } = item;
   setState({ scan: { ...state.scan, [id]: { ...cur, findings: [...cur.findings, f] } } });
 }
@@ -37,6 +37,14 @@ export function saveRagOptions(next, delay = 450) {
   setState({ settings: { ...state.settings, 'rag.options': next } });
   clearTimeout(ragTimer);
   ragTimer = setTimeout(() => put('/settings', { values: { 'rag.options': next } })
+    .catch((e) => toast('error', 'toast.setting_failed', { reason: e.detail?.message || e.message })), delay);
+}
+
+let cmpTimer = null;
+export function saveCompareOptions(next, delay = 450) {
+  setState({ settings: { ...state.settings, 'compare.options': next } });
+  clearTimeout(cmpTimer);
+  cmpTimer = setTimeout(() => put('/settings', { values: { 'compare.options': next } })
     .catch((e) => toast('error', 'toast.setting_failed', { reason: e.detail?.message || e.message })), delay);
 }
 

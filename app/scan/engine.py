@@ -116,17 +116,62 @@ def median_cpt(samples: list[float], default: float) -> float:
     return statistics.median(samples) if samples else default
 
 
+class LabeledCtx:
+    """Контекст одного из двух прогонов сравнения моделей: тот же движок задач, но ключ результатов `<id>:<метка>`, счётчики и
+    контрольные точки — с меткой, предупреждения — с пометкой стороны, общий прогресс ведёт сравнение."""
+
+    def __init__(self, ctx: TaskContext, label: str, key: str):
+        self._ctx, self.label, self.task_id = ctx, label, key
+
+    def __getattr__(self, name):
+        return getattr(self._ctx, name)
+
+    def counter(self, name: str, delta: float = 1, **kw) -> None:
+        self._ctx.counter(f"{name}_{self.label}", delta, **kw)
+
+    def warn(self, code: str, level: str = "warn", **params) -> None:
+        self._ctx.warn(code, level, side=self.label, **params)
+
+    def metrics(self, **kv) -> None:
+        self._ctx.metrics(**{f"{k}_{self.label}": v for k, v in kv.items()})
+
+    def save_checkpoint(self, key: str, value=True) -> None:
+        self._ctx.save_checkpoint(f"{self.label}:{key}", value)
+
+    def checkpoints(self, prefix: str = "") -> dict:
+        n = len(self.label) + 1
+        return {k[n:]: v for k, v in self._ctx.checkpoints(f"{self.label}:{prefix}").items()}
+
+    def set_total(self, *a, **kw) -> None:        # общий прогресс (2 × окон выборки) выставляет сравнение
+        pass
+
+    def set_stages(self, *a, **kw) -> None:
+        pass
+
+    def item(self, item: dict) -> None:
+        self._ctx.item({**item, "run": self.label})
+
+
 class ScanRun:
-    def __init__(self, ctx: TaskContext, ollama, db, docling=None):
-        self.ctx = ctx
+    def __init__(self, ctx: TaskContext, ollama, db, docling=None, *, llm: str | None = None, label: str | None = None,
+                 key: str | None = None, final: bool = True):
+        self.label = label
+        self.ctx = LabeledCtx(ctx, label, key or f"{ctx.task_id}:{label}") if label else ctx
         self.ollama = ollama
         self.docling = docling
         self.store = ScanStore(db)
         p = ctx.params
         self.question: str = p["question"]
-        self.llm: str = p["llm"]
-        self.llm_final: str = p.get("llm_final") or self.llm
+        self.llm: str = llm or p["llm"]
+        self.llm_final: str = self.llm if label else (p.get("llm_final") or self.llm)
         self.so = SO.validate(p.get("scan"))
+        if label:                                      # сравнение: все окна выборки, итог — по желанию
+            self.so = {**self.so, "first": False, **({} if final else {"final_mode": "none"})}
+        self.eval_tokens = 0
+        self.eval_ns = 0
+        self.prompt_tokens = 0
+        self.final_seconds = 0.0
+        self.sample_n: int | None = None
         self.params = P.validate_params(p.get("params"))
         self.num_ctx = int(self.params["num_ctx"])
         self.prompts = PR.merged(self.so["prompts"])
@@ -400,6 +445,49 @@ class ScanRun:
                     out.setdefault(di, []).append((idx, sub, s, e))
         return out
 
+    def jobs_for(self, plan: DocPlan, text: str) -> list[tuple[int, int, int, int]]:
+        """Все окна документа: (номер, подокно, начало, конец). Для гибрида — отобранные интервалы из БД."""
+        if self.hybrid:
+            rows = [w for w in self.store.windows(self.ctx.task_id, plan.idx) if w["sub"] == 0]
+            return [(w["idx"], 0, w["start"], w["end"]) for w in rows]
+        base = list(W.windows(text, plan.win_chars, self._overlap_chars(plan)))
+        return [(i, 0, s, e) for i, (s, e) in enumerate(base)]
+
+    async def all_jobs(self) -> dict[int, list[tuple[int, int, int, int]]]:
+        """Окна всех документов плана (для выбора выборки при сравнении моделей)."""
+        out: dict[int, list[tuple[int, int, int, int]]] = {}
+        for plan in self.plans:
+            text, _ = await asyncio.to_thread(read_text, plan.path)
+            out[plan.idx] = self.jobs_for(plan, text)
+        return out
+
+    async def prepare_adopting(self, other: "ScanRun") -> None:
+        """Вторая модель сравнения читает ровно те же окна: план берётся у первой; своя только калибровка символ/токен."""
+        ctx = self.ctx
+        try:
+            await self.ollama.models(refresh=True)
+        except OllamaDown as exc:
+            raise TaskInterrupted("ollama_down", str(exc)) from exc
+        if self.ollama.catalog.get(self.llm) is None:
+            raise ScanError(f"model not found: {self.llm}")
+        saved = ctx.checkpoints("calib").get("calib")
+        if saved:
+            self.cpt, self.samples = float(saved["cpt"]), list(saved.get("samples", []))
+        else:
+            files = [p.path for p in other.plans]
+            if files:
+                await self.calibrate(files)
+        self.plans = list(other.plans)
+        self.hyb = other.hyb
+        for pl in self.plans:
+            self.store.save_doc(ctx.task_id, pl.idx, str(pl.path), pl.name, pl.chars, pl.cpt, pl.win_chars, pl.windows)
+
+    async def scan_jobs(self, by_doc: dict[int, list[tuple[int, int, int, int]]]) -> None:
+        for plan in list(self.plans):
+            jobs = by_doc.get(plan.idx)
+            if jobs:
+                await self.scan_doc(plan, jobs)
+
     async def scan_doc(self, plan: DocPlan, retry_jobs: list[tuple[int, int, int, int]] | None) -> None:
         ctx, so = self.ctx, self.so
         if retry_jobs is not None and not retry_jobs:
@@ -415,14 +503,7 @@ class ScanRun:
             self.plans[plan.idx] = plan2
             plan = plan2
             self._set_total()
-        if retry_jobs is None and self.hybrid:
-            rows = [w for w in self.store.windows(ctx.task_id, plan.idx) if w["sub"] == 0]
-            jobs = [(w["idx"], 0, w["start"], w["end"]) for w in rows]
-        elif retry_jobs is None:
-            base = list(W.windows(text, plan.win_chars, self._overlap_chars(plan)))
-            jobs = [(i, 0, s, e) for i, (s, e) in enumerate(base)]
-        else:
-            jobs = retry_jobs
+        jobs = self.jobs_for(plan, text) if retry_jobs is None else retry_jobs
         found_first = so["first"] and retry_jobs is None and self.store.has_findings(ctx.task_id, plan.idx)   # находка уже была до остановки
         pending: list[tuple[int, int, int, int]] = []
         for job in jobs:
@@ -498,6 +579,9 @@ class ScanRun:
             self.cut += 1
         self.call_seconds.append(seconds)
         self.processed += 1
+        self.eval_tokens += st.eval_count
+        self.eval_ns += st.eval_duration
+        self.prompt_tokens += st.prompt_eval_count
         m: dict[str, Any] = {"prompt_tokens": st.prompt_eval_count}
         if st.tokens_per_s:
             m["tokens_per_s"] = round(st.tokens_per_s, 1)
@@ -544,8 +628,9 @@ class ScanRun:
     async def finish(self, files: list[Path], scan_seconds: float) -> None:
         ctx, so = self.ctx, self.so
         findings = self.store.findings(ctx.task_id)
-        n_win = sum(p.windows for p in self.plans)
-        stat = {"windows": n_win, "processed": self.processed, "files": len(files), "truncated": self.truncated,
+        n_win = self.sample_n if self.sample_n is not None else sum(p.windows for p in self.plans)
+        stat = {"windows": n_win, "eval_tokens": self.eval_tokens, "prompt_tokens": self.prompt_tokens,
+                "tokens_per_s": round(self.eval_tokens / (self.eval_ns / 1e9), 2) if self.eval_ns else None, "processed": self.processed, "files": len(files), "truncated": self.truncated,
                 "errors": self.errors, "empty": self.empty, "cut": self.cut, "findings": len(findings),
                 "parallel": so["parallel"], "num_ctx": self.num_ctx, "cpt": round(self.cpt, 3), "scan_seconds": round(scan_seconds, 2),
                 "sec_per_window": round(sum(self.call_seconds) / len(self.call_seconds), 3) if self.call_seconds else None}
@@ -566,7 +651,10 @@ class ScanRun:
         final_info: dict[str, Any] = {"mode": so["final_mode"], "calls": 0, "levels": 0, "two_stage": False, "per_doc": {}}
         text = ""
         if findings and so["final_mode"] != "none":
+            t_final = time.monotonic()
             text = await self.final_step(findings, final_info)
+            self.final_seconds = time.monotonic() - t_final
+            stat["final_seconds"] = round(self.final_seconds, 2)
         elif not findings:
             ctx.log("info", "nothing found")
         self.store.save_result(ctx.task_id, self.question, ctx.params.get("mode", "scan"), self.llm, text, final_info, stat)

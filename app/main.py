@@ -22,7 +22,7 @@ from .demo import DemoRuntime
 from .docling import tasks as docling_tasks
 from .docling.service import DoclingService
 from .ollama.service import OllamaService
-from .scan import engine as scan_engine
+from .scan import compare as scan_compare, engine as scan_engine
 from .rag import indexer as rag_indexer, search_tasks as rag_tasks
 from .demo import task as demo_task
 from .security import SecurityMiddleware
@@ -73,6 +73,7 @@ def create_app(cfg: AppConfig) -> FastAPI:
         tasks.register(docling_tasks.convert_kind(docling))
         tasks.register(docling_tasks.redo_kind(docling))
         tasks.register(scan_engine.scan_kind(ollama, db, docling))
+        tasks.register(scan_compare.compare_kind(ollama, db, docling))
         tasks.register(rag_indexer.index_kind(ollama, db))
         tasks.register(rag_tasks.rag_kind(ollama, db))
         tasks.register(rag_tasks.words_kind(db))

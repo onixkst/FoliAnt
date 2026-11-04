@@ -711,5 +711,31 @@
     "less": "Fewer windows — faster, but a higher risk.",
     "recommend": "If the answer is critical, run a full scan of the same documents with “Expand to full scan”.",
     "when": "The summary shows “selected X windows of Y” — that number tells how much you save."
+  },
+  "compare_models": {
+    "title": "Comparing two models",
+    "what": "Two models read the same windows one after another with the same question and parameters. The result: metrics (time, tokens/s, number of findings, share of verified quotes), windows where “only A / only B / both” found something, and the final answers side by side.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Start with a small sample (20 windows) to see the differences, then, if needed, run a full scan with the better model (“Use answer as the result” keeps its result).",
+    "when": "The models run sequentially: with 8 GB of VRAM two models do not fit together, so the first is unloaded before the second.",
+    "recommend_8gb": "Keep “Unload the model between runs” on.",
+    "recommend_12gb": "If both models fit together, you may turn unloading off — fewer switches."
+  },
+  "compare_sample": {
+    "title": "Window sample for comparison",
+    "what": "Which windows both models read: all, the first N, or a random N with a seed.",
+    "more": "More windows — a more reliable conclusion, but longer (time ≈ A + B).",
+    "less": "Fewer windows — faster, but random differences are more visible.",
+    "recommend": "Random 20 windows: they cover different places of the documents, and the same seed gives the same sample when repeated.",
+    "when": "“First N” is handy when the needed text is at the start; “all” when there are few documents."
+  },
+  "compare_unload": {
+    "title": "Unload the model between runs",
+    "what": "After model A finishes it is unloaded from VRAM (keep_alive 0), and only then B is loaded.",
+    "more": "—",
+    "less": "Off: both models stay in memory if they fit — no reloading, but a risk of eviction on 8 GB.",
+    "recommend": "On for 8 GB.",
+    "when": "It affects the first window of B: the model load time is part of its time."
   }
 }
