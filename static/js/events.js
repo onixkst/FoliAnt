@@ -94,6 +94,12 @@ export function handleEvent(type, d) {
       setState({ streams: { ...state.streams, [d.id]: (cur + d.delta).slice(-4000) } });
       break;
     }
+    case 'history.changed': {
+      const next = { ...state.tasks };
+      for (const id of d.deleted) delete next[id];
+      setState({ tasks: next });
+      break;
+    }
     default: break;
   }
 }

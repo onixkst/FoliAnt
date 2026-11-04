@@ -1,7 +1,9 @@
-import { html, useState } from '../lib.js';
+import { html, useEffect, useState } from '../lib.js';
 import { useStore, setState, state, toast } from '../store.js';
 import { t, has, loadLang } from '../i18n.js';
-import { put, del } from '../api.js';
+import { put, del, get } from '../api.js';
+import { ProfilesCard } from '../components/profiles.js';
+import { DiagnosticsCard } from '../components/diagnostics.js';
 import { PageHeader, Switch, HelpButton } from '../components/common.js';
 
 const GROUPS = ['ui', 'tasks', 'notify', 'files', 'paths'];
@@ -43,6 +45,16 @@ function Control({ def, value, locked }) {
       onKeyDown=${(e) => { if (e.key === 'Enter') commit(); }} />`;
 }
 
+function LicensesCard() {
+  const [lic, setLic] = useState(null);
+  useEffect(() => { get('/system/licenses').then(setLic).catch(() => {}); }, []);
+  if (!lic) return null;
+  return html`<details class="adv-details"><summary>${t('about.licenses')}</summary>
+    <table class="table"><thead><tr><th>${t('about.lic.component')}</th><th>${t('about.lic.version')}</th><th>${t('about.lic.license')}</th></tr></thead>
+    <tbody>${lic.components.map((c) => html`<tr key=${c.name}><td>${c.name}</td><td>${c.version}</td><td>${c.license}</td></tr>`)}</tbody></table>
+    <p class="muted small-text">${t('about.lic.files', { files: lic.files.join(', ') })}</p></details>`;
+}
+
 export function SettingsPage() {
   const schema = useStore((s) => s.schema);
   const values = useStore((s) => s.settings);
@@ -61,6 +73,8 @@ export function SettingsPage() {
         </div>`)}
       </section>`;
     })}
+    <${ProfilesCard} />
+    <${DiagnosticsCard} />
     <section class="card"><h2>${t('settings.group.about')}</h2>
       <dl class="kv">
         <dt>${t('about.version')}</dt><dd>${sys.version}${sys.demo ? ` (${t('demo.badge')})` : ''}</dd>
@@ -69,5 +83,5 @@ export function SettingsPage() {
         <dt>${t('about.pywebview')}</dt><dd>${sys.pywebview_installed ? t('common.yes') : t('common.no')}${sys.webview2 ? ` · WebView2 ${sys.webview2}` : ''}</dd>
         <dt>${t('about.fts5')}</dt><dd>${sys.fts5 ? t('common.yes') : t('common.no')}</dd>
         <dt>${t('about.data_dir')}</dt><dd><code>${sys.data_dir}</code></dd>
-      </dl></section>`;
+      </dl><${LicensesCard} /></section>`;
 }

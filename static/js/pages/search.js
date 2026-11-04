@@ -14,6 +14,7 @@ import { loadModels, saveSetting } from '../models-api.js';
 import { loadDocs } from '../docling-api.js';
 import { loadSearchOptions, saveScanOptions, saveTargets, saveRagOptions, saveCompareOptions } from '../search-api.js';
 import { IndexCard, RagOptions } from '../components/search/rag.js';
+import { TemplatesCard } from '../components/templates.js';
 
 const SEP = /[\\/]/;
 const baseName = (p) => p.split(SEP).pop();
@@ -175,6 +176,7 @@ export function SearchPage() {
   const [error, setError] = useState(null);
   const [starting, setStarting] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [autoRun, setAutoRun] = useState(false);
   const [previewBusy, setPreviewBusy] = useState(false);
   const targets = settings['search.targets'] || [];
   const so = settings['scan.options'];
@@ -246,6 +248,7 @@ export function SearchPage() {
     catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
     setPreviewBusy(false);
   };
+  useEffect(() => { if (autoRun && !starting) { setAutoRun(false); if (draft.question.trim()) start(); } }, [autoRun]);   // «Запустить» из шаблона: настройки уже применены
   const setDraft = (patch) => setState({ searchDraft: { ...draft, ...patch } });
   const applyPreset = (name, preset) => {
     const s = preset.search || {};
@@ -274,6 +277,11 @@ export function SearchPage() {
         ${reasons.length ? reasons.map((r) => t(`search.blocked.${r}`)).join(' · ') : ''}
         ${plan && plan.blocked && !reasons.length ? t('search.blocked.warnings') : ''}</p>
     </section>
+    ${draft.reopened ? html`<section class="card reopened" role="status"><${Icon} name="info" size=${16} /> <span>${t('history.reopened', { title: draft.reopened.title })}</span>
+        ${draft.reopened.resumable ? html`<button type="button" class="btn small primary" onClick=${() => post(`/tasks/${draft.reopened.id}/continue`).then(() => { location.hash = `#/task/${draft.reopened.id}`; })}>${t('history.continue_run')}</button>` : null}
+        <button type="button" class="icon-btn" aria-label=${t('common.close')} onClick=${() => setDraft({ reopened: null })}><${Icon} name="x" size=${14} /></button></section>` : null}
+    <${TemplatesCard} question=${draft.question} mode=${mode} so=${so} rag=${rag} params=${params}
+      onApplied=${(question) => setDraft({ question })} onRun=${() => setAutoRun(true)} />
     <${Scope} targets=${targets} />
     ${mode !== 'scan' ? html`<${IndexCard} mode=${mode} rag=${rag} spec=${spec?.rag} onRag=${saveRagOptions} embed=${embed} models=${models}
       plan=${plan} onBuild=${buildIndex} onClear=${clearIndex} busy=${busy} />` : null}

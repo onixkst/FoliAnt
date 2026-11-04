@@ -737,5 +737,45 @@
     "less": "Off: both models stay in memory if they fit — no reloading, but a risk of eviction on 8 GB.",
     "recommend": "On for 8 GB.",
     "when": "It affects the first window of B: the model load time is part of its time."
+  },
+  "history": {
+    "title": "Run history",
+    "what": "All program runs: conversions, indexing, searches and comparisons — with settings, findings, final answer, warnings and durations.",
+    "more": "—",
+    "less": "—",
+    "recommend": "“Repeat” opens the right section with the same settings and question (the run does not start by itself); interrupted ones have “Continue”.",
+    "when": "Clearing removes only the run records and their results; the index and converted files stay."
+  },
+  "templates": {
+    "title": "Question templates",
+    "what": "Saved questions with the mode, run parameters and custom prompts. “Apply” puts them into the form, “Run” also starts the search.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Save recurring questions (error codes, specifications). Built-in examples cannot be deleted, but you can save your own copy.",
+    "when": "Models are not part of a template — they depend on the PC."
+  },
+  "profiles": {
+    "title": "Settings profiles",
+    "what": "A snapshot of settings: interface, models, run parameters, Docling, search, paths. Profiles can be saved, loaded, duplicated, renamed, deleted, exported to a .json file and imported on another PC.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Keep one per graphics card (for example 8 GB and 12 GB).",
+    "when": "At the first launch the program offers to create a profile for the detected graphics card."
+  },
+  "profile_paths": {
+    "title": "Do not carry paths",
+    "what": "Excludes paths bound to a specific PC from the profile: Ollama, the Docling interpreter and models, output and export folders, selected documents.",
+    "more": "—",
+    "less": "Off: the profile carries paths too — they may not exist on another PC.",
+    "recommend": "Turn on when moving a profile to another computer.",
+    "when": "Applies when saving, loading and exporting."
+  },
+  "diagnostics": {
+    "title": "Diagnostics",
+    "what": "A text report about the environment for troubleshooting: versions, OS, GPU, models, the Docling and index state, the last log lines.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Attach the report to a problem message.",
+    "when": "The report contains no document contents or question texts; the user's home folder is replaced with ~."
   }
 }

@@ -87,6 +87,8 @@ DEFINITIONS: tuple[SettingDef, ...] = (
     SettingDef("vram.overhead_gb", "float", 0.5, "models", min=0, max=8, hidden=True),
     SettingDef("vram.kv_cache_type", "enum", "f16", "models", options=("f16", "q8_0", "q4_0"), hidden=True),
     SettingDef("vram.parallel", "int", 1, "models", min=1, max=64, hidden=True),
+    SettingDef("export.dir", "str", "", "paths"),
+    SettingDef("profiles.suggest_dismissed", "bool", False, "ui", hidden=True),
     SettingDef("docling.python", "str", "", "paths"),
     SettingDef("docling.artifacts_path", "str", "", "paths"),
     SettingDef("docling.output_dir", "str", "", "paths"),

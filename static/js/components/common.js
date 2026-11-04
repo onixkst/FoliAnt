@@ -37,8 +37,9 @@ export function TrafficLight({ level, label }) {
 export function CopyButton({ text, label }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text()); } catch {
-      const ta = document.createElement('textarea'); ta.value = text(); document.body.appendChild(ta);
+    const value = await text();                   // text() может быть асинхронной (например, Markdown с сервера)
+    try { await navigator.clipboard.writeText(value); } catch {
+      const ta = document.createElement('textarea'); ta.value = value; document.body.appendChild(ta);
       ta.select(); document.execCommand('copy'); ta.remove();
     }
     setDone(true); setTimeout(() => setDone(false), 1500);

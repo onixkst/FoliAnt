@@ -29,7 +29,7 @@ export const del = (p) => api('DELETE', p);
 
 const EVENT_TYPES = ['snapshot', 'settings.changed', 'task.created', 'task.state', 'task.progress', 'task.eta',
   'task.log', 'task.item', 'task.warning', 'task.metrics', 'task.stage', 'task.stages', 'task.stream',
-  'task.current', 'task.error_item'];
+  'task.current', 'task.error_item', 'history.changed'];
 
 export function connectEvents(onEvent, onStatus) {
   const es = new EventSource('/api/events');

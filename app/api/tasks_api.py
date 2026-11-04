@@ -31,9 +31,9 @@ async def task_kinds(request: Request):
 
 
 @router.get("/tasks")
-async def list_tasks(request: Request, state: str | None = None, q: str | None = None,
-                     limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)):
-    return {"tasks": svc(request).tasks.list(state=state, q=q, limit=limit, offset=offset)}
+async def list_tasks(request: Request, state: str | None = None, q: str | None = None, kind: str | None = None,
+                     since: float | None = None, limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)):
+    return {"tasks": svc(request).tasks.list(state=state, q=q, kind=kind, since=since, limit=limit, offset=offset)}
 
 
 @router.post("/tasks", status_code=201)

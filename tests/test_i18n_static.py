@@ -169,6 +169,10 @@ def test_dynamic_key_families_exist():
         "cmp.m.{}": ["windows", "found", "seconds", "sec_per_window", "tokens_per_s", "final_seconds", "verified_pct", "quotes", "truncated", "errors"],
         "cmp.cls.{}": ["both", "only_a", "only_b", "none", "error", "pending"],
         "cmp.status.{}": ["ok", "none", "empty", "error", "pending", "skipped"],
+        "history.kind.{}": ["search", "docling", "index.build"],
+        "tpl.{}.name": ["params", "limits", "specs", "errors", "steps", "exact"],
+        "tpl.{}.question": ["params", "limits", "specs", "errors", "steps", "exact"],
+        "history.confirm_{}": ["selected", "older", "failed", "all"],
         "memory.label.{}": ["app", "docling", "ollama", "ollama_external", "webview", "child"],
         "memory.worker.{}": ["stopped", "warm", "busy"],
     }
@@ -200,7 +204,7 @@ def test_dynamic_key_families_exist():
                "quality_report", "bind_sources", "do_ocr", "ocr_engine", "ocr_langs", "force_full_page_ocr", "accelerator", "tables",
                "formulas_code", "pictures", "images_scale", "output_formats", "doc_timeout", "name_template", "portion_pages",
                "skip_existing", "on_error", "unload_ollama", "recursive", "search_mode", "search_scope", "results_view",
-               *(f"scan_{k}" for k in SO.SPEC if k != "answer_lang_custom"), "scan_prompts", "memory_use", "compare_models", "compare_sample", "compare_unload", "index_build", "hybrid_risk", "rag_prefixes",
+               *(f"scan_{k}" for k in SO.SPEC if k != "answer_lang_custom"), "scan_prompts", "memory_use", "history", "templates", "profiles", "profile_paths", "diagnostics", "compare_models", "compare_sample", "compare_unload", "index_build", "hybrid_risk", "rag_prefixes",
                *(f"rag_{k}" for k in RO.SPEC if k not in ("query_prefix", "doc_prefix", "chunk_unit"))):
         assert hk in helps, hk
     for unit in ("windows", "pages", "files", "chunks", "items"):
@@ -253,3 +257,24 @@ def test_js_has_no_eval_or_inline_handlers():
             continue
         src = p.read_text(encoding="utf-8")
         assert not re.search(r"\beval\(|new Function\(|innerHTML\s*=", src), p.name
+
+
+def test_toast_keys_used_in_js_exist():
+    """Ключи, переданные в toast('вид', 'ключ', …), тоже должны быть в обоих словарях (прямым вызовом t(...) они не видны)."""
+    ru, en = load("ru.json"), load("en.json")
+    missing = []
+    for p in STATIC.rglob("*.js"):
+        if "vendor" in p.parts:
+            continue
+        for m in re.finditer(r"""\btoast\(\s*'(?:success|error|warn|info)'\s*,\s*'([A-Za-z0-9_.\-]+)'""", p.read_text(encoding="utf-8")):
+            for name, d in (("ru", ru), ("en", en)):
+                if m.group(1) not in d:
+                    missing.append(f"{name}:{m.group(1)}")
+    assert not missing, sorted(set(missing))
+
+
+def test_builtin_template_texts_match_the_russian_dictionary():
+    from app.templates_store import BUILTIN
+    ru = load("ru.json")
+    for key, (name, question, _) in BUILTIN.items():
+        assert ru[f"tpl.{key}.name"] == name and ru[f"tpl.{key}.question"] == question, key

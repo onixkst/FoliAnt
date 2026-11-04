@@ -9,6 +9,7 @@ import { CopyButton, HelpButton, saveTextFile } from './common.js';
 import { ViewerPanel } from './viewerpanel.js';
 import { ScanResults } from './results.js';
 import { loadScanResult } from '../search-api.js';
+import { ExportBar } from './exportbar.js';
 
 const ACTIVE = ['queued', 'running', 'paused', 'cancelling'];
 const CLASSES = ['both', 'only_a', 'only_b', 'none', 'error'];
@@ -88,15 +89,11 @@ export function CompareResults({ id }) {
   }, [id, running]);
   const list = useMemo(() => (rep ? rep.windows.filter((w) => filter === 'all' || w.cls === filter) : []), [rep, filter]);
   if (!task || !rep) return null;
-  const exportMd = async () => {
-    try { const r = await get(`/search/${id}/compare/export`); saveTextFile(r.filename, r.text); }
-    catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
-  };
   const open = (w) => setTarget({ md: w.md_path, name: w.doc, page: w.page_lo || undefined, pageHi: w.page_hi || undefined, highlights: [], key: Date.now() });
   const usedOnPage = Boolean(rep.used);
   return html`<div class=${`results${target ? ' with-viewer' : ''}`}><div class="results-main">
     <section class="card"><div class="final-head"><h2>${t('cmp.title')} <${HelpButton} id="compare_models" /></h2><span class="spacer"></span>
-        <button type="button" class="btn small" onClick=${exportMd}><${Icon} name="download" size=${14} /> ${t('cmp.export')}</button></div>
+      </div><${ExportBar} id=${id} disabled=${running} />
       <${Metrics} rep=${rep} /></section>
     <section class="card"><h3>${t('cmp.agreement')}</h3><${Agreement} ag=${rep.agreement} /></section>
     <${Finals} id=${id} rep=${rep} canUse=${!running} onUsed=${() => { reload(); loadScanResult(id).catch(() => {}); }} />

@@ -580,14 +580,20 @@ class TaskManager:
         }
 
     def list(self, *, state: str | None = None, q: str | None = None, limit: int = 50,
-             offset: int = 0) -> list[dict]:
+             offset: int = 0, kind: str | None = None, since: float | None = None) -> list[dict]:
         sql, args = "SELECT * FROM tasks WHERE 1=1", []
         if state:
             sql += " AND state=?"
             args.append(state)
+        if kind:                                    # `search` — все поиски (search.scan, search.rag, …), точное имя — один вид
+            sql += " AND (kind=? OR kind LIKE ?)"
+            args += [kind, f"{kind}.%"]
+        if since is not None:
+            sql += " AND created>=?"
+            args.append(since)
         if q:
-            sql += " AND (title LIKE ? OR kind LIKE ?)"
-            args += [f"%{q}%", f"%{q}%"]
+            sql += " AND (title LIKE ? OR kind LIKE ? OR params_json LIKE ?)"
+            args += [f"%{q}%", f"%{q}%", f"%{q}%"]
         sql += " ORDER BY created DESC LIMIT ? OFFSET ?"
         args += [limit, offset]
         out = []
@@ -595,6 +601,32 @@ class TaskManager:
             rt = self._rt.get(row["id"])
             out.append(rt.view() if rt else self._view_from_row(row))
         return out
+
+    def delete(self, tids: list[str]) -> dict[str, list[str]]:
+        """Удалить запуски из истории вместе с результатами и журналами. Идущие (в очереди, работающие, на паузе) не трогаем.
+        Индекс и конвертированные файлы не затрагиваются."""
+        deleted: list[str] = []
+        skipped: list[str] = []
+        for tid in tids:
+            row = self.db.query_one("SELECT state FROM tasks WHERE id=?", (tid,))
+            if row is None:
+                continue
+            if row["state"] in ACTIVE_STATES or tid in self._rt:
+                skipped.append(tid)
+                continue
+            with self.db.transaction() as conn:
+                for table in ("task_log", "task_checkpoints", "task_steps"):
+                    conn.execute(f"DELETE FROM {table} WHERE task_id=?", (tid,))
+                for table in ("scan_docs", "scan_windows", "findings", "scan_results"):    # результаты поиска (и прогонов A/B сравнения `<id>:A`)
+                    conn.execute(f"DELETE FROM {table} WHERE task_id=? OR task_id LIKE ?", (tid, f"{tid}:%"))
+                conn.execute("DELETE FROM tasks WHERE id=?", (tid,))
+            if self.logs_dir is not None:
+                try:
+                    (self.logs_dir / f"{tid}.log").unlink(missing_ok=True)
+                except OSError:
+                    pass
+            deleted.append(tid)
+        return {"deleted": deleted, "skipped": skipped}
 
     def snapshot(self, recent: int = 30) -> list[dict]:
         views = {v["id"]: v for v in self.list(limit=recent)}

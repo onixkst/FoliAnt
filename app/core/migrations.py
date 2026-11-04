@@ -170,4 +170,18 @@ MIGRATIONS: list[str] = [
     CREATE VIRTUAL TABLE chunks_fts USING fts5(stems, tokenize='unicode61 remove_diacritics 2');
     ALTER TABLE findings ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}';
     """,
+    # --- M6: шаблоны вопросов ----------------------------------------------------
+    """
+    CREATE TABLE templates (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        name          TEXT NOT NULL,
+        question      TEXT NOT NULL,
+        prompts_json  TEXT NOT NULL DEFAULT '{}',
+        settings_json TEXT NOT NULL DEFAULT '{}',
+        builtin_key   TEXT UNIQUE,
+        created       REAL,
+        last_used     REAL,
+        uses          INTEGER NOT NULL DEFAULT 0
+    );
+    """,
 ]

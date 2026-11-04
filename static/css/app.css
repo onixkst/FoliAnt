@@ -296,3 +296,17 @@ mark.pdf-hit { background: rgba(255, 214, 0, .55); color: transparent; border-ra
 .chip.active { border-color: var(--accent); color: var(--accent); } .chips input[type=radio] { margin: 0; }
 .side-badge { background: var(--accent-soft); color: var(--accent); font-weight: 600; } .cmp-sum { margin: 6px 0 0; }
 @media (max-width: 1300px) { .cmp-finals, .cmp-cols { grid-template-columns: 1fr; } }
+
+/* --- история, экспорт, шаблоны, профили (M6) --- */
+.menu-wrap { position: relative; } .menu { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 220px; margin-top: 4px; display: grid; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; }
+.menu button { font: inherit; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; } .menu button:hover { background: var(--surface-2); }
+.danger-text { color: var(--err) !important; }
+.history-table td { vertical-align: middle; }
+.export-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0 4px; } .export-done { display: inline-flex; gap: 8px; align-items: center; color: var(--ok); margin: 0; }
+.tpl-summary { cursor: pointer; } .tpl-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; max-height: 300px; overflow: auto; }
+.tpl-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; }
+.tpl-text { min-width: 0; } .tpl-q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60em; }
+.reopened { display: flex; gap: 10px; align-items: center; background: var(--accent-soft); border-color: var(--accent); }
+.banner.info { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); display: flex; gap: 10px; align-items: center; }
+.profile-suggest .btn { margin-left: 4px; }

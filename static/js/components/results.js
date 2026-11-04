@@ -8,6 +8,7 @@ import { WarningList } from './warnings.js';
 import { ViewerPanel } from './viewerpanel.js';
 import { loadScanResult, retryScan, expandToFullScan, REF_RE, sourceOf } from '../search-api.js';
 import { saveSetting } from '../models-api.js';
+import { ExportBar } from './exportbar.js';
 
 const ACTIVE = ['queued', 'running', 'paused', 'cancelling'];
 const MARK = { ok: '✔', near: '◐', bad: '✖' };
@@ -45,14 +46,13 @@ function FinalAnswer({ id, res, linked, open }) {
     if (last < text.length) out.push({ text: text.slice(last) });
     return out;
   }, [text]);
-  const full = () => `# ${res.question}\n\n${text}\n\n---\n\n${res.findings.map((f) => `[${f.doc}${f.where ? `, ${f.where}` : ''}] ${f.text}`).join('\n\n')}\n`;
   const two = res.final && res.final.two_stage;
   return html`<section class="card final-card" aria-label=${t('res.final')}>
     <div class="final-head"><h2>${t('res.final')}</h2>
       <span class="spacer"></span>
       <${CopyButton} text=${() => text} />
-      <button type="button" class="btn small" onClick=${() => saveTextFile('scan_result.md', full())}><${Icon} name="download" size=${14} /> ${t('res.save_md')}</button>
     </div>
+    <${ExportBar} id=${id} />
     ${res.final && res.final.cites ? html`<p class="muted small-text">${t('res.cites_total', res.final.cites)}</p>` : null}
     ${two ? html`<p class="muted small-text"><${Icon} name="info" size=${14} /> ${t('res.two_stage', { calls: res.final.calls })}</p>` : null}
     <div class="final-text">${parts.map((p) => {
@@ -181,6 +181,7 @@ export function ScanResults({ id }) {
   const q = res.findings.reduce((a, f) => ({ ok: a.ok + f.q_ok, near: a.near + f.q_near, bad: a.bad + f.q_bad }), { ok: 0, near: 0, bad: 0 });
   return html`<div class=${`results${target ? ' with-viewer' : ''}`}>
     <div class="results-main">
+      ${!res.final_text && res.findings.length && !running ? html`<section class="card"><${ExportBar} id=${id} /></section>` : null}
       ${res.final_text ? html`<${FinalAnswer} id=${id} res=${res} linked=${linked} open=${open} />`
         : !running && res.has_result && !res.findings.length ? html`<section class="card"><p>${t('res.nothing')}</p></section>` : null}
       ${res.stat && res.stat.hybrid && res.stat.hybrid.possible ? html`<section class="card hybrid-note"><${Icon} name="info" size=${16} /> ${t('res.hybrid_selected', { selected: res.stat.hybrid.selected, possible: res.stat.hybrid.possible })} <span class="muted">${t('rag.hybrid_risk')}</span></section>` : null}

@@ -14,6 +14,7 @@ import { HistoryPage } from './pages/history.js';
 import { SettingsPage } from './pages/settings.js';
 import { LabPage } from './pages/lab.js';
 import { TaskPage } from './pages/taskpage.js';
+import { ProfileSuggestion } from './components/profiles.js';
 import { ExitDialog, ExitScreen, installExitRequestListener } from './components/exitdialog.js';
 
 const PAGES = { search: SearchPage, docling: DoclingPage, models: ModelsPage, history: HistoryPage,
@@ -49,6 +50,7 @@ function App() {
     <${Sidebar} />
     <main class="content" id="main">
       ${connected ? null : html`<div class="banner err" role="alert">${t('conn.lost')}</div>`}
+      <${ProfileSuggestion} />
       ${route.page === 'task' ? html`<${TaskPage} id=${route.arg} />` : html`<${Page} />`}
     </main>
     <${HelpPanel} /><${PickerHost} /><${ExitDialog} /><${Toasts} /><${ExitScreen} />
