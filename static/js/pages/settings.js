@@ -2,7 +2,7 @@ import { html, useEffect, useState } from '../lib.js';
 import { useStore, setState, state, toast } from '../store.js';
 import { t, has, loadLang } from '../i18n.js';
 import { put, del, get } from '../api.js';
-import { ProfilesCard } from '../components/profiles.js';
+import { ProfilesCard, HardwareProfilesCard } from '../components/profiles.js';
 import { DiagnosticsCard } from '../components/diagnostics.js';
 import { PageHeader, Switch, HelpButton } from '../components/common.js';
 import { ACTIONS, bindings, defaultHotkeys, comboFromEvent, isAcceptable } from '../hotkeys.js';
@@ -115,6 +115,7 @@ export function SettingsPage() {
       </section>`;
     })}
     <${HotkeysCard} />
+    <${HardwareProfilesCard} />
     <${ProfilesCard} />
     <${DiagnosticsCard} />
     <section class="card"><h2>${t('settings.group.about')}</h2>

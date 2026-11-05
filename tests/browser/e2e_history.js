@@ -75,6 +75,11 @@ let step = 'start';
     step = 'профили и диагностика';
     await page.evaluate(() => { location.hash = '#/settings'; });
     await page.waitForSelector('input[placeholder="Название профиля"]');
+    // готовые профили под VRAM + ОЗУ: девять строк, применение меняет настройки
+    await page.waitForSelector('tr:has-text("24 ГБ VRAM + 64 ГБ ОЗУ")');
+    assert((await page.locator('tr:has-text("ГБ VRAM + ")').count()) === 9, 'девять готовых профилей');
+    await page.click('tr:has-text("12 ГБ VRAM + 32 ГБ ОЗУ") button:has-text("Применить")');
+    await page.waitForFunction(async () => { const v = (await (await fetch('/api/settings')).json()).values; return v['model.params'].num_ctx === 16384 && v['scan.options'].window_size === 20000; });
     await page.selectOption('select.input >> nth=0', { index: 0 }).catch(() => {});
     await page.fill('input[placeholder="Название профиля"]', 'Мой ПК');
     await page.click('button:has-text("Сохранить текущие настройки")');

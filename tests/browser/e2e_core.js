@@ -37,6 +37,7 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.keyboard.press('Control+J');
     await page.waitForSelector('.palette');
     await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.palette'));
     await page.evaluate(() => { location.hash = '#/lab'; });
 
     // --- фиктивная задача: старт, ETA, пауза, продолжение, отмена ---

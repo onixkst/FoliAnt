@@ -41,12 +41,14 @@ function PickerDialog({ opts, resolve }) {
   const [hidden, setHidden] = useState(false);
   const [allFiles, setAllFiles] = useState(false);
   const dialog = useRef(null);
+  const typed = useRef(false);   // пользователь уже вводит путь: стартовая папка не должна затереть ввод
   const seq = useRef(0);       // номер последнего запроса листинга: запоздавший ответ не должен затирать более новый переход
 
   const close = (result) => { setState({ picker: null }); resolve(result); };
   useEffect(() => pushCloser(() => close(null)), []);
 
-  const load = async (p) => {
+  const load = async (p, auto = false) => {
+    if (!auto) typed.current = false;
     const my = ++seq.current;
     setError(null);
     try {
@@ -54,7 +56,8 @@ function PickerDialog({ opts, resolve }) {
       if (exts.length && !allFiles) q.set('exts', exts.join(','));
       const r = await get(`/fs/list?${q}`);
       if (my !== seq.current) return;
-      setListing(r); setPath(r.path); setInput(r.path); setSelected([]);
+      setListing(r); setPath(r.path); setSelected([]);
+      if (!(auto && typed.current)) setInput(r.path);          // стартовый листинг не затирает путь, который пользователь уже начал вводить
     } catch (e) {
       if (my === seq.current) setError(e.code || 'error');
     }
@@ -64,7 +67,7 @@ function PickerDialog({ opts, resolve }) {
     get('/fs/roots').then((r) => {
       setRoots(r);
       const start = opts.start || (r.recent.find((x) => x.kind === 'folder')?.path) || r.places[0]?.path || r.drives[0]?.path;
-      if (start && seq.current === 0) load(start);       // пользователь успел перейти сам — стартовую папку не открываем
+      if (start && seq.current === 0 && !typed.current) load(start, true);       // пользователь успел перейти сам — стартовую папку не открываем
     });
     dialog.current?.focus();
   }, []);
@@ -126,7 +129,7 @@ function PickerDialog({ opts, resolve }) {
             <button type="button" class="icon-btn" disabled=${!listing?.parent} aria-label=${t('picker.up')} title=${t('picker.up')}
                     onClick=${() => listing?.parent && load(listing.parent)}><${Icon} name="up" /></button>
             <input class="input path-input" value=${input} aria-label=${t('picker.path')} spellcheck="false"
-                   onInput=${(e) => setInput(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } }} />
+                   onInput=${(e) => { typed.current = true; setInput(e.target.value); }} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter(); } }} />
             <button type="button" class="btn small" onClick=${() => input && load(input)}>${t('picker.go')}</button>
           </div>
           <ol class="crumbs" aria-label=${t('picker.path')}>${(listing?.breadcrumbs || []).map((c) => html`<li><button type="button" class="link" onClick=${() => load(c.path)}>${c.name}</button></li>`)}</ol>

@@ -15,6 +15,42 @@ async function refreshSettings() {
   setState({ settings: s.values });
 }
 
+const SUMMARY_KEYS = ['num_ctx', 'window_size', 'overlap', 'parallel', 'final_num_predict', 'top_k', 'hybrid_top_k', 'kv_cache', 'keep_alive',
+  'embed_batch', 'docling_threads', 'portion_pages', 'keep_warm_min', 'unload_models', 'unload_ollama_for_docling'];
+const hwName = (p) => t('hwp.name', { vram: p.vram_gb, ram: p.ram_gb });
+
+// Готовые профили под сочетания VRAM + ОЗУ: накладываются на текущие настройки, пути и документы не затрагиваются.
+export function HardwareProfilesCard() {
+  const [data, setData] = useState(null);
+  const [open, setOpen] = useState(null);
+  useEffect(() => { get('/hardware-profiles').then(setData).catch(() => {}); }, []);
+  if (!data) return null;
+  const { detected } = data;
+  const apply = async (p) => {
+    if (!window.confirm(t('hwp.confirm', { name: hwName(p) }))) return;
+    try {
+      const r = await post(`/hardware-profiles/${encodeURIComponent(p.id)}/apply`, {});
+      await refreshSettings();
+      toast('success', 'hwp.applied', { name: hwName(p), n: r.applied.length });
+    } catch (e) { fail(e); }
+  };
+  const fmt = (k, v) => (typeof v === 'boolean' ? t(v ? 'common.yes' : 'common.no') : v);
+  return html`<section class="card"><h2>${t('hwp.title')} <${HelpButton} id="hardware_profiles" /></h2>
+    <p class="muted small-text">${t('hwp.hint')}</p>
+    <p>${detected.vram_gb ? t('hwp.detected', { vram: detected.vram_gb, ram: detected.ram_gb }) : t('hwp.detected_ram_only', { ram: detected.ram_gb })}
+      ${detected.recommended ? html` · <b>${t('hwp.recommended_is', { name: hwName(data.profiles.find((p) => p.id === detected.recommended)) })}</b>` : null}</p>
+    <div class="table-wrap"><table class="table"><thead><tr><th>${t('hwp.col.profile')}</th><th>num_ctx</th><th>${t('hwp.col.window')}</th><th>${t('hwp.col.parallel')}</th>
+      <th>${t('hwp.col.search')}</th><th>${t('hwp.col.docling')}</th><th></th></tr></thead>
+      <tbody>${data.profiles.map((p) => html`<tr key=${p.id} class=${p.id === detected.recommended ? 'row-flag' : ''}>
+        <td><b>${hwName(p)}</b>${p.id === detected.recommended ? html` <span class="cap flag-ok">${t('hwp.recommended')}</span>` : null}</td>
+        <td>${p.summary.num_ctx}</td><td>${p.summary.window_size}</td><td>${p.summary.parallel}</td><td>${p.summary.top_k} / ${p.summary.hybrid_top_k}</td>
+        <td>${t('hwp.docling_cell', { threads: p.summary.docling_threads, pages: p.summary.portion_pages })}</td>
+        <td class="row-actions"><button type="button" class="btn small primary" onClick=${() => apply(p)}>${t('hwp.apply')}</button>
+          <button type="button" class="btn small" aria-expanded=${open === p.id} onClick=${() => setOpen(open === p.id ? null : p.id)}>${t('hwp.details')}</button></td></tr>
+        ${open === p.id ? html`<tr key=${`${p.id}-d`}><td colspan="7"><dl class="kv">${SUMMARY_KEYS.map((k) => html`<dt key=${`t${k}`}>${t(`hwp.k.${k}`)}</dt><dd key=${`d${k}`}>${fmt(k, p.summary[k])}</dd>`)}</dl></td></tr>` : null}`)}</tbody></table></div>
+  </section>`;
+}
+
 export function ProfilesCard() {
   const [list, setList] = useState([]);
   const [label, setLabel] = useState('');
@@ -88,7 +124,12 @@ export function ProfileSuggestion() {
     try { await post('/profiles', { name: s.name, label: s.label }); toast('success', 'profile.saved'); setS(null); } catch (e) { fail(e); }
   };
   const dismiss = () => { post('/profiles/suggest/dismiss').catch(() => {}); setS(null); };
+  const hw = s.hardware && s.hardware.recommended ? s.hardware : null;
+  const applyHw = async () => {
+    try { await post(`/hardware-profiles/${encodeURIComponent(hw.recommended)}/apply`, {}); await refreshSettings(); toast('success', 'hwp.applied_short'); dismiss(); } catch (e) { fail(e); }
+  };
   return html`<div class="banner info profile-suggest" role="status"><${Icon} name="info" size=${16} /> <span>${t('profile.suggest', { gpu: s.gpu })}</span>
+    ${hw ? html`<span>${t('hwp.suggest', { vram: hw.vram_gb, ram: hw.ram_gb })}</span><button type="button" class="btn small primary" onClick=${applyHw}>${t('hwp.suggest_apply')}</button>` : null}
     <button type="button" class="btn small primary" onClick=${create}>${t('profile.suggest_create')}</button>
     <button type="button" class="btn small" onClick=${dismiss}>${t('profile.suggest_dismiss')}</button></div>`;
 }

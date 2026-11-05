@@ -134,6 +134,14 @@
     "when": "Turn on for documents with formulas.",
     "todo_verify": "Needs extra models in the artifacts folder (code/formula)."
   },
+  "hardware_profiles": {
+    "title": "PC profiles (VRAM + RAM)",
+    "what": "Ready-made settings for 9 configurations: 8, 12, 16 or 24 GB of video memory and 16, 32 or 64 GB of RAM with 8 CPU cores. Video memory sets the model context, scan window, parallelism and search parameters; RAM sets Docling (threads, page portion, warm worker) and the embedding batch.",
+    "more": "More video memory means a larger context and bigger windows (fewer requests per document); on 24 GB two requests run in parallel and models stay loaded between runs.",
+    "less": "Less memory means more careful values: a smaller context and windows, models unloaded after work, q8_0 KV cache, fewer Docling threads and a smaller page portion.",
+    "recommend": "Pick the profile equal to or the nearest lower one for both values; the program highlights the one that fits the detected hardware. After applying, check the VRAM estimate on the Models page for your model: the profiles assume 8–14B models in Q4 quantization, larger models need a smaller context.",
+    "when": "At first setup, after changing the video card or adding memory."
+  },
   "history": {
     "title": "Run history",
     "what": "All program runs: conversions, indexing, searches and comparisons — with settings, findings, final answer, warnings and durations.",
