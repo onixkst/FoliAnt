@@ -93,7 +93,7 @@ class PreCheckBody(BaseModel):
 
 @router.post("/warnings")
 async def warnings(request: Request, body: PreCheckBody):
-    """Предупреждения перед запуском конвертации (каталог п. 11 ТЗ)."""
+    """Предупреждения перед запуском конвертации."""
     s = svc(request)
     try:
         opts = options.validate_options(body.options if body.options is not None else s.settings.get("docling.options"))

@@ -1,4 +1,4 @@
-"""Список моделей: разбор /api/tags + /api/show, деление на LLM и эмбеддинг-модели (п. 5.2 ТЗ)."""
+"""Список моделей: разбор /api/tags + /api/show, деление на LLM и эмбеддинг-модели."""
 from __future__ import annotations
 
 import asyncio

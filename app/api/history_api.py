@@ -1,4 +1,4 @@
-"""История запусков, повтор с теми же настройками, очистка, экспорт результатов (п. 10 ТЗ)."""
+"""История запусков, повтор с теми же настройками, очистка, экспорт результатов."""
 from __future__ import annotations
 
 import asyncio
@@ -18,6 +18,7 @@ from .. import export as EX
 from .. import platform_win
 from ..core.settings import SettingError
 from ..core.tasks import ACTIVE_STATES
+from ..scan import rundiff
 from .deps import err, svc
 
 router = APIRouter()
@@ -144,6 +145,47 @@ async def export_result(request: Request, task_id: str, body: ExportBody):
     except OSError as exc:
         raise err(500, "write_failed", str(exc))
     return {"path": str(path), "name": name, "size": path.stat().st_size, "dir": str(d)}
+
+
+class ExportManyBody(BaseModel):
+    ids: list[str] = []
+    all: bool = False
+
+
+@router.post("/history/export")
+async def history_export(request: Request, body: ExportManyBody):
+    """Один `.xlsx` по выбранным запускам (`ids`) либо по всем завершённым запускам поиска (`all`)."""
+    s = svc(request)
+    if body.all:
+        ids = [r["id"] for r in s.db.query("SELECT id FROM tasks WHERE kind LIKE 'search.%' AND state IN ('done','interrupted') ORDER BY created")]
+    else:
+        ids = list(dict.fromkeys(body.ids))
+    ids = [i for i in ids if s.db.query_one("SELECT 1 AS x FROM tasks WHERE id=? AND state NOT IN ('queued','running','paused','cancelling')", (i,))]
+    if not ids:
+        raise err(422, "nothing_selected", "Нет завершённых запусков для экспорта")
+    name = f"{time.strftime('%Y%m%d-%H%M%S')}_history.xlsx"
+    path = export_dir(s) / name
+    lang = str(s.settings.get("ui.language") or "ru")
+    try:
+        await asyncio.to_thread(EX.xlsx_many, s.db, ids, path, lang)
+    except OSError as exc:
+        raise err(500, "write_failed", str(exc))
+    return {"path": str(path), "name": name, "size": path.stat().st_size, "dir": str(export_dir(s)), "runs": len(ids)}
+
+
+@router.get("/history/compare")
+async def history_compare(request: Request, a: str, b: str):
+    """Сопоставление находок и итогов двух запусков поиска (повторов одного вопроса, разных моделей или режимов)."""
+    s = svc(request)
+    for tid in (a, b):
+        row = s.db.query_one("SELECT kind, state FROM tasks WHERE id=?", (tid,))
+        if row is None:
+            raise err(404, "task_not_found", tid)
+        if not row["kind"].startswith("search.") or row["kind"] == "search.compare":
+            raise err(422, "not_comparable", tid)
+        if row["state"] in ACTIVE_STATES:
+            raise err(409, "bad_state", tid)
+    return await asyncio.to_thread(rundiff.diff_runs, s.db, a, b)
 
 
 @router.get("/export/{task_id}/markdown")

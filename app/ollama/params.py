@@ -1,4 +1,4 @@
-"""Параметры запуска модели (п. 5.3–5.4 ТЗ): значения по умолчанию, диапазоны и пресеты — в одном месте.
+"""Параметры запуска модели: значения по умолчанию, диапазоны и пресеты — в одном месте.
 
 Значение `None` у «редких» параметров = не передавать Ollama (действует значение по умолчанию модели).
 Поэтому пресет «Сбалансировано» воспроизводит `scan_all.py`: тот передаёт только num_ctx, temperature и think=False.
@@ -54,7 +54,7 @@ PARAM_DEFS: tuple[ParamDef, ...] = (
 BY_KEY = {d.key: d for d in PARAM_DEFS}
 DEFAULTS: dict[str, Any] = {d.key: d.default for d in PARAM_DEFS}
 
-# Пресеты поиска (п. 8.2 ТЗ). Ключи верхнего уровня `params` относятся к модели, `search` — к нарезке окон (этап M3).
+# Пресеты поиска. Ключи верхнего уровня `params` относятся к модели, `search` — к нарезке окон.
 PRESETS: dict[str, dict[str, Any]] = {
     "fast": {"params": {"num_ctx": 8192, "temperature": 0.1, "num_predict": 600},
              "search": {"window_size": 10000, "overlap": 500, "mode": "hybrid"}},
@@ -65,7 +65,7 @@ PRESETS: dict[str, dict[str, Any]] = {
 }
 PRESET_KEYS = ("num_ctx", "temperature", "num_predict")
 
-# Переменные сервера Ollama, влияющие на память (п. 5.5): допустимые значения
+# Переменные сервера Ollama, влияющие на память: допустимые значения
 SERVER_ENV: dict[str, dict[str, Any]] = {
     "OLLAMA_FLASH_ATTENTION": {"type": "enum", "options": ["0", "1"]},
     "OLLAMA_KV_CACHE_TYPE": {"type": "enum", "options": ["f16", "q8_0", "q4_0"]},

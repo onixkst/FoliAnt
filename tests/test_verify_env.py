@@ -1,4 +1,4 @@
-"""tools/verify_env.py и tools/docling_probe.py — на заглушках (реальный Docling в облаке не нужен)."""
+"""tools/verify_env.py и tools/docling_probe.py — на заглушках (реальный Docling не нужен)."""
 from __future__ import annotations
 
 import json

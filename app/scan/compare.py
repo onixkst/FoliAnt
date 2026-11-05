@@ -1,6 +1,6 @@
-"""Сравнение двух моделей (п. 8.6 ТЗ): одни и те же окна читают модель A, затем (после выгрузки A) модель B.
+"""Сравнение моделей и настроек: одни и те же окна читают стороны A, B (и при желании C, D) по очереди, с выгрузкой модели между прогонами.
 
-Каждый прогон — обычный `ScanRun` со своим ключом результатов `<id>:A` / `<id>:B`; выборка окон выбирается один раз и сохраняется
+Каждый прогон — обычный `ScanRun` со своим ключом результатов `<id>:A` / `<id>:B` / …; выборка окон выбирается один раз и сохраняется
 в контрольной точке, поэтому продолжение после остановки читает те же окна и не повторяет готовые.
 """
 from __future__ import annotations
@@ -9,6 +9,7 @@ import random
 import time
 from typing import Any
 
+from ..core.db import loads
 from ..core.tasks import TaskContext, TaskKind
 from ..ollama.client import OllamaError
 from . import citations
@@ -16,7 +17,7 @@ from .engine import ScanError, ScanRun
 from .store import ScanStore
 
 KIND = "search.compare"
-from .compare_options import CompareOptionError, DEFAULTS, SAMPLE_MODES, SPEC, spec, validate  # noqa: F401  (публичный интерфейс модуля)
+from .compare_options import LABELS, CompareOptionError, DEFAULTS, SAMPLE_MODES, SPEC, duplicate_sides, sides as build_sides, spec, validate  # noqa: F401  (публичный интерфейс модуля)
 
 
 def choose_sample(candidates: list[tuple[int, int]], mode: str, n: int, seed: int) -> list[tuple[int, int]]:
@@ -35,12 +36,12 @@ def compare_kind(ollama, db, docling=None) -> TaskKind:
     async def runner(ctx: TaskContext) -> None:
         p = ctx.params
         opt = validate(p.get("compare"))
-        llm_a, llm_b = p["llm"], p["llm_b"]
-        if llm_a == llm_b:
-            raise RuntimeError("models A and B are the same")
-        ctx.set_stages([("prepare", "stage.compare.prepare"), ("model_a", "stage.compare.model_a"), ("model_b", "stage.compare.model_b")])
-        a = ScanRun(ctx, ollama, db, docling, llm=llm_a, label="A", final=opt["final"])
-        b = ScanRun(ctx, ollama, db, docling, llm=llm_b, label="B", final=opt["final"])
+        sides = build_sides(p["llm"], p["llm_b"], opt)
+        if any(not x["llm"] for x in sides) or duplicate_sides(sides):
+            raise RuntimeError("compare sides are not distinct")
+        ctx.set_stages([("prepare", "stage.compare.prepare")] + [(f"model_{x['label'].lower()}", f"stage.compare.model_{x['label'].lower()}") for x in sides])
+        runs = [ScanRun(ctx, ollama, db, docling, llm=x["llm"], label=x["label"], final=opt["final"], params_override=x["params"]) for x in sides]
+        a = runs[0]
         try:
             files = await a.prepare()
             saved = ctx.checkpoints("cmp:").get("cmp:sample")
@@ -58,28 +59,29 @@ def compare_kind(ollama, db, docling=None) -> TaskKind:
                 if sel:
                     by_doc[d] = sel
             weight = sum(e - s for js in by_doc.values() for _, _, s, e in js)
-            ctx.set_total(2 * len(sample), 2 * weight, unit="windows")
-            a.sample_n = b.sample_n = len(sample)
-            ctx.log("info", f"compare: {llm_a} vs {llm_b}; windows {len(sample)} of {len(keep)} sampled ({opt['sample_mode']})")
-            for run, stage in ((a, "model_a"), (b, "model_b")):
-                ctx.stage(stage, model=run.llm)
-                if run is b:
-                    await b.prepare_adopting(a)
+            ctx.set_total(len(runs) * len(sample), len(runs) * weight, unit="windows")
+            for run in runs:
+                run.sample_n = len(sample)
+            ctx.log("info", f"compare: {' vs '.join(x['llm'] for x in sides)}; windows {len(sample)} of {len(keep)} sampled ({opt['sample_mode']})")
+            for i, run in enumerate(runs):
+                ctx.stage(f"model_{run.label.lower()}", model=run.llm)
+                if i:
+                    await run.prepare_adopting(a)
                 t0 = time.monotonic()
                 await run.scan_jobs(by_doc)
                 await run.finish(files, time.monotonic() - t0)
-                if run is a and opt["unload_between"]:       # на 8 ГБ две модели вместе не помещаются (п. 8.6)
+                if opt["unload_between"] and i < len(runs) - 1:       # на 8 ГБ две модели вместе не помещаются
                     try:
-                        await ollama.client.unload(llm_a)
+                        await ollama.client.unload(run.llm)
                     except OllamaError:
                         pass
-            store.save_result(ctx.task_id, p["question"], "compare", f"{llm_a} | {llm_b}", "",
-                              {"mode": "compare", "a": llm_a, "b": llm_b, "sample": len(sample), "candidates": len(keep)},
-                              {"windows": len(sample), "llm_a": llm_a, "llm_b": llm_b})
+            store.save_result(ctx.task_id, p["question"], "compare", " | ".join(x["llm"] for x in sides), "",
+                              {"mode": "compare", "a": sides[0]["llm"], "b": sides[1]["llm"], "sides": sides, "sample": len(sample), "candidates": len(keep)},
+                              {"windows": len(sample), "llm_a": sides[0]["llm"], "llm_b": sides[1]["llm"]})
         except ScanError as exc:
             raise RuntimeError(str(exc)) from exc
         finally:
-            for run in (a, b):
+            for run in runs:
                 await run.unload_models()
 
     def restart(params: dict) -> dict:
@@ -123,29 +125,63 @@ def _metrics(db, tid: str, label: str, wins: dict, finds: dict) -> dict[str, Any
             "total_seconds": round(secs + (stat.get("final_seconds") or 0), 2)}
 
 
+def _sides_of(db, tid: str) -> list[dict[str, Any]]:
+    """Стороны сравнения по параметрам задачи (в порядке A, B, C, D)."""
+    row = db.query_one("SELECT params_json FROM tasks WHERE id=?", (tid,))
+    p = loads(row["params_json"], {}) if row else {}
+    return build_sides(p.get("llm", ""), p.get("llm_b", ""), validate(p.get("compare")))
+
+
+def _pairs(labels: list[str], wins: dict[str, dict], finds: dict[str, dict]) -> list[dict[str, Any]]:
+    """«Турнирная таблица»: для каждой пары сторон — как часто они согласны (обе нашли / обе не нашли) и насколько похожи ответы."""
+    out = []
+    for i, x in enumerate(labels):
+        for y in labels[i + 1:]:
+            keys = [k for k in wins[x] if k in wins[y] and wins[x][k]["status"] != "error" and wins[y][k]["status"] != "error"]
+            agree = sum(1 for k in keys if (k in finds[x]) == (k in finds[y]))
+            sims = [_similarity(finds[x][k]["text"], finds[y][k]["text"]) for k in keys if k in finds[x] and k in finds[y]]
+            out.append({"a": x, "b": y, "windows": len(keys), "agree_pct": round(100 * agree / len(keys)) if keys else None,
+                        "avg_similarity": round(sum(sims) / len(sims), 3) if sims else None})
+    return out
+
+
 def build_report(db, tid: str) -> dict[str, Any]:
-    """Сводка сравнения: метрики по сторонам, согласие по окнам, итоговые ответы."""
+    """Сводка сравнения: метрики по сторонам, согласие по окнам, итоговые ответы, попарное согласие."""
     st = ScanStore(db)
-    wa, fa = _side_rows(db, f"{tid}:A")
-    wb, fb = _side_rows(db, f"{tid}:B")
+    sides = _sides_of(db, tid)
+    labels = [x["label"] for x in sides]
+    data = {lb: _side_rows(db, f"{tid}:{lb}") for lb in labels}
+    wins = {lb: data[lb][0] for lb in labels}
+    finds = {lb: data[lb][1] for lb in labels}
     docs = {d["doc_idx"]: d for d in st.docs(f"{tid}:A")}
+    two = len(labels) == 2
+    classes = ("both", "only_a", "only_b", "none", "error") if two else ("all", "some", "none", "error")
     rows: list[dict[str, Any]] = []
-    counts = {"both": 0, "only_a": 0, "only_b": 0, "none": 0, "error": 0}
+    counts = {c: 0 for c in classes}
     sims: list[float] = []
-    for key in sorted(set(wa) | set(wb)):
-        a_w, b_w, a_f, b_f = wa.get(key), wb.get(key), fa.get(key), fb.get(key)
-        err = (a_w and a_w["status"] == "error") or (b_w and b_w["status"] == "error")
-        cls = "error" if err else "both" if a_f and b_f else "only_a" if a_f else "only_b" if b_f else "none"
-        if not a_w or not b_w:
+    for key in sorted(set().union(*(set(w) for w in wins.values()))):
+        have = {lb: wins[lb].get(key) for lb in labels}
+        found = {lb: finds[lb].get(key) for lb in labels}
+        err = any(w and w["status"] == "error" for w in have.values())
+        if err:
+            cls = "error"
+        elif two:
+            cls = "both" if found["A"] and found["B"] else "only_a" if found["A"] else "only_b" if found["B"] else "none"
+        else:
+            n_found = sum(1 for f in found.values() if f)
+            cls = "all" if n_found == len(labels) else "none" if n_found == 0 else "some"
+        if any(w is None for w in have.values()):
             cls = "pending"
         else:
             counts[cls] += 1
-        sim = _similarity(a_f["text"], b_f["text"]) if (a_f and b_f) else None
-        if sim is not None:
+        texts = [f["text"] for f in found.values() if f]
+        sim = None
+        if len(texts) >= 2:
+            sim = sum(_similarity(texts[0], t) for t in texts[1:]) / (len(texts) - 1)
             sims.append(sim)
         d = docs.get(key[0]) or {}
-        base = a_f or b_f
-        w_any = a_w or b_w
+        base = next((f for f in found.values() if f), None)
+        w_any = next((w for w in have.values() if w), None)
 
         def side(w, f):
             return None if w is None else {"status": w["status"], "seconds": w["seconds"], "eval_tokens": w["eval_tokens"],
@@ -155,13 +191,17 @@ def build_report(db, tid: str) -> dict[str, Any]:
         rows.append({"doc_idx": key[0], "idx": key[1], "doc": d.get("name", ""), "md_path": d.get("md_path", ""),
                      "where": (base or {}).get("where", ""), "page_lo": (base or {}).get("page_lo"), "page_hi": (base or {}).get("page_hi"),
                      "start": w_any["start"] if w_any else None, "end": w_any["end"] if w_any else None,
-                     "cls": cls, "similarity": round(sim, 3) if sim is not None else None, "A": side(a_w, a_f), "B": side(b_w, b_f)})
+                     "cls": cls, "similarity": round(sim, 3) if sim is not None else None,
+                     **{lb: side(have[lb], found[lb]) for lb in labels}})
     n = sum(counts.values())
+    disagree = counts["only_a"] + counts["only_b"] if two else counts["some"]
     main = st.result(tid)
     used = (main or {}).get("final", {}).get("used")
-    return {"metrics": {"A": _metrics(db, tid, "A", wa, fa), "B": _metrics(db, tid, "B", wb, fb)}, "windows": rows,
-            "agreement": {**counts, "total": n, "disagree_pct": round(100 * (counts["only_a"] + counts["only_b"]) / n) if n else 0,
+    return {"labels": labels, "sides": sides, "classes": list(classes),
+            "metrics": {lb: _metrics(db, tid, lb, wins[lb], finds[lb]) for lb in labels}, "windows": rows,
+            "agreement": {**counts, "total": n, "disagree_pct": round(100 * disagree / n) if n else 0,
                           "avg_similarity": round(sum(sims) / len(sims), 3) if sims else None},
+            "pairs": _pairs(labels, wins, finds),
             "used": used, "sampled": (main or {}).get("final", {}).get("sample")}
 
 
@@ -183,25 +223,33 @@ def use_side(db, tid: str, side: str) -> dict[str, Any]:
 
 def export_markdown(db, tid: str, question: str) -> str:
     r = build_report(db, tid)
-    m, ag = r["metrics"], r["agreement"]
-    L = [f"# {question}", "", f"Сравнение моделей: **A** `{m['A']['model']}` и **B** `{m['B']['model']}`", ""]
-    L += ["| Метрика | A | B |", "|---|---|---|"]
+    m, ag, labels = r["metrics"], r["agreement"], r["labels"]
+    sides = " и ".join(f"**{lb}** `{m[lb]['model']}`" for lb in labels)
+    L = [f"# {question}", "", f"Сравнение моделей: {sides}", ""]
+    L += ["| Метрика | " + " | ".join(labels) + " |", "|---|" + "---|" * len(labels)]
     rows = [("Окон", "windows"), ("Окон с находкой", "found"), ("Время на окна, с", "seconds"), ("Секунд на окно", "sec_per_window"),
             ("Токенов/с", "tokens_per_s"), ("Итог, с", "final_seconds"), ("Цитат проверено, %", "verified_pct"), ("Усечённых окон", "truncated"),
             ("Ошибок", "errors")]
     for title, k in rows:
-        L.append(f"| {title} | {m['A'][k] if m['A'][k] is not None else '—'} | {m['B'][k] if m['B'][k] is not None else '—'} |")
+        L.append(f"| {title} | " + " | ".join(str(m[lb][k]) if m[lb][k] is not None else "—" for lb in labels) + " |")
     q = lambda s: f"{s['quotes']['ok']} ✔ {s['quotes']['near']} ◐ {s['quotes']['bad']} ✖"
-    L.append(f"| Цитаты | {q(m['A'])} | {q(m['B'])} |")
-    L += ["", f"Согласие по окнам: обе нашли — {ag['both']}, только A — {ag['only_a']}, только B — {ag['only_b']}, "
-          f"ничего — {ag['none']}, ошибки — {ag['error']}; расхождений {ag['disagree_pct']} %"
+    L.append("| Цитаты | " + " | ".join(q(m[lb]) for lb in labels) + " |")
+    if len(labels) == 2:
+        agree = (f"обе нашли — {ag['both']}, только A — {ag['only_a']}, только B — {ag['only_b']}, ничего — {ag['none']}, ошибки — {ag['error']}")
+    else:
+        agree = f"все нашли — {ag['all']}, часть — {ag['some']}, ничего — {ag['none']}, ошибки — {ag['error']}"
+    L += ["", f"Согласие по окнам: {agree}; расхождений {ag['disagree_pct']} %"
           + (f"; сходство ответов в общих окнах {round(ag['avg_similarity'] * 100)} %" if ag["avg_similarity"] is not None else ""), ""]
-    for side in ("A", "B"):
+    if len(labels) > 2:
+        L += ["| Пара | Согласны, % | Сходство ответов, % |", "|---|---|---|"]
+        L += [f"| {p['a']} — {p['b']} | {p['agree_pct'] if p['agree_pct'] is not None else '—'} | "
+              f"{round(p['avg_similarity'] * 100) if p['avg_similarity'] is not None else '—'} |" for p in r["pairs"]] + [""]
+    for side in labels:
         L += [f"## Итог {side} ({m[side]['model']})", "", m[side]["final_text"] or "(нет итогового ответа)", ""]
     L += ["## Окна", ""]
     for w in r["windows"]:
         L.append(f"### [{w['doc']}{', ' + w['where'] if w['where'] else ''}] — {w['cls']}")
-        for side in ("A", "B"):
+        for side in labels:
             sd = w[side]
             if sd:
                 L += ["", f"**{side}** ({sd['status']}, {sd['seconds'] and round(sd['seconds'], 1)} с):", sd["text"] or "—"]

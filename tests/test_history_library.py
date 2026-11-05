@@ -1,4 +1,4 @@
-"""M6: история (фильтры, очистка, повтор), экспорт md/xlsx, шаблоны вопросов, профили, диагностика."""
+"""История (фильтры, очистка, повтор), экспорт md/xlsx, шаблоны вопросов, профили, диагностика."""
 from __future__ import annotations
 
 import json
@@ -288,7 +288,7 @@ def test_profile_export_import_roundtrip_between_machines(sc, tmp_path):
     p = sc.post("/api/profiles", json={"name": "Мой: ПК?", "label": "Ноут"}).json()["profile"]
     ex = sc.post(f"/api/profiles/{p['id']}/export", json={"include_paths": False}).json()
     body_ = json.loads(Path(ex["path"]).read_text(encoding="utf-8"))
-    assert body_["format"] == "doclens-profile" and body_["hardware_label"] == "Ноут" and "docling.output_dir" not in body_["settings"]
+    assert body_["format"] == "foliant-profile" and body_["hardware_label"] == "Ноут" and "docling.output_dir" not in body_["settings"]
     assert ":" not in ex["name"] and "?" not in ex["name"]                                                           # имя файла безопасно для Windows
     sc.delete(f"/api/profiles/{p['id']}")
     r = sc.post("/api/profiles/import", json={"path": ex["path"]})
@@ -306,7 +306,7 @@ def test_profile_export_import_roundtrip_between_machines(sc, tmp_path):
 
 def test_profile_import_skips_unknown_and_invalid_settings(sc, tmp_path):
     f = tmp_path / "p.json"
-    f.write_text(json.dumps({"format": "doclens-profile", "version": 1, "name": "чужой", "app_version": "9.9.9",
+    f.write_text(json.dumps({"format": "foliant-profile", "version": 1, "name": "чужой", "app_version": "9.9.9",
                              "settings": {"ui.theme": "dark", "ui.font_size": "huge", "no.such.setting": 1, "tasks.eta_window": 99999}}), encoding="utf-8")
     r = sc.post("/api/profiles/import", json={"path": str(f)}).json()
     assert {s["key"]: s["reason"] for s in r["skipped"]} == {"ui.font_size": "bad_option", "no.such.setting": "unknown_key", "tasks.eta_window": "out_of_range"}
@@ -317,7 +317,7 @@ def test_profile_import_skips_unknown_and_invalid_settings(sc, tmp_path):
 
 def test_profile_suggestion_only_for_first_run_with_a_gpu(sc, monkeypatch):
     import app.api.library_api as lib
-    assert sc.get("/api/profiles/suggest").json() == {"suggest": False}                               # в облаке нет nvidia-smi
+    assert sc.get("/api/profiles/suggest").json() == {"suggest": False}                               # в тестовой среде нет nvidia-smi
     async def gpu(s):
         return "NVIDIA GeForce RTX 4060"
     monkeypatch.setattr(lib, "_gpu_name", gpu)
@@ -345,7 +345,7 @@ def test_diagnostics_report_has_environment_sections_without_document_content(sc
 
 def test_diagnostics_save_and_licenses(sc):
     r = sc.post("/api/diagnostics/save").json()
-    assert Path(r["path"]).read_text(encoding="utf-8").startswith("# DocLens") and r["path"].endswith(".txt")
+    assert Path(r["path"]).read_text(encoding="utf-8").startswith("# FoliAnt") and r["path"].endswith(".txt")
     lic = sc.get("/api/system/licenses").json()
     assert any(c["name"].startswith("pdf.js") and c["license"] == "Apache-2.0" for c in lic["components"]) and len(lic["components"]) >= 10
 
@@ -361,3 +361,61 @@ def test_diagnostics_lists_library_versions(sc):
     import re
     for lib in ("numpy", "openpyxl", "snowballstemmer", "psutil"):
         assert re.search(rf"^{lib}: \d", text, re.M), lib
+
+
+# ---------------------------------- экспорт всей истории и сравнение запусков --------------------------------
+def test_history_export_collects_selected_and_all_finished_runs_into_one_workbook(sc):
+    from openpyxl import load_workbook
+    t1, _ = run(sc)
+    t2, _ = run(sc, scan={"window_size": 2500})
+    r = sc.post("/api/history/export", json={"ids": [t1, t2]}).json()
+    wb = load_workbook(r["path"])
+    assert r["runs"] == 2 and wb.sheetnames == ["Запуски", "Находки"]
+    runs = list(wb["Запуски"].iter_rows(values_only=True))
+    assert len(runs) == 3 and runs[1][3] == QUESTION and runs[1][8] and {row[0] for row in wb["Находки"].iter_rows(min_row=2, values_only=True)} == {1, 2}
+    assert sc.post("/api/history/export", json={"all": True}).json()["runs"] == 2
+    assert sc.post("/api/history/export", json={"ids": []}).status_code == 422
+
+
+def test_history_compare_matches_findings_of_two_runs_and_reports_differences(sc):
+    t1, _ = run(sc)
+    t2, _ = run(sc, scan={"window_size": 1500, "overlap": 200})
+    same = sc.get("/api/history/compare", params={"a": t1, "b": t2}).json()
+    assert same["counts"]["only_a"] == 0 and same["counts"]["only_b"] == 0 and same["counts"]["both"] == same["a"]["found"] > 0
+    assert same["avg_similarity"] == 1.0 and same["a"]["model"] == "qwen3:8b" and same["a"]["question"] == QUESTION
+    t3, _ = run(sc, scan={"window_size": 1500, "overlap": 200, "glob": "alpha.md"})
+    diff = sc.get("/api/history/compare", params={"a": t1, "b": t3}).json()
+    assert diff["counts"]["only_a"] > 0 and diff["counts"]["only_b"] == 0 and {r["doc"] for r in diff["rows"] if r["cls"] == "only_a"} != {"alpha.md"}
+    assert sc.get("/api/history/compare", params={"a": t1, "b": "нет"}).status_code == 404
+
+
+def test_history_compare_rejects_comparison_runs(sc):
+    t1, _ = run(sc)
+    r = sc.post("/api/search/compare", json=cbody(sc))
+    cid = r.json()["task"]["id"]
+    wait_task(sc, cid)
+    assert sc.get("/api/history/compare", params={"a": t1, "b": cid}).status_code == 422
+
+
+# ---------------------------------- набор шаблонов ------------------------------------------------------------
+def test_template_batch_runs_each_template_over_the_same_documents_without_touching_settings(sc):
+    t1 = sc.post("/api/templates", json={"name": "a", "question": QUESTION, "settings": {"mode": "scan", "scan": {"window_size": 900, "overlap": 90}}}).json()["template"]
+    t2 = sc.post("/api/templates", json={"name": "b", "question": "Какой ток потребления?", "settings": {"mode": "scan", "scan": {"window_size": 1200, "overlap": 100}}}).json()["template"]
+    before = sc.get("/api/settings").json()["values"]["scan.options"]
+    r = sc.post("/api/templates/batch", json={"ids": [t1["id"], t2["id"], 9999], "targets": [str(sc.docs_dir)]})
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert len(out["started"]) == 2 and out["failed"] == [{"id": 9999, "name": "", "reason": "not_found"}]
+    runs = [wait_task(sc, s["task_id"]) for s in out["started"]]
+    assert [v["state"] for v in runs] == ["done", "done"] and [v["params"]["scan"]["window_size"] for v in runs] == [900, 1200]
+    assert {v["params"]["batch"] for v in runs} == {out["batch"]}
+    assert sc.get("/api/settings").json()["values"]["scan.options"] == before                   # настройки пользователя не изменились
+    xl = sc.post("/api/history/export", json={"ids": [s["task_id"] for s in out["started"]]}).json()
+    assert xl["runs"] == 2
+
+
+def test_template_batch_validation(sc):
+    assert sc.post("/api/templates/batch", json={"ids": [], "targets": ["x"]}).status_code == 422
+    assert sc.post("/api/templates/batch", json={"ids": [1], "targets": []}).status_code == 422
+    r = sc.post("/api/templates/batch", json={"ids": [9999], "targets": [str(sc.docs_dir)]})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "batch_failed"

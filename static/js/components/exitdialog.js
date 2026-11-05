@@ -4,6 +4,7 @@ import { useStore, setState, state } from '../store.js';
 import { t, tn } from '../i18n.js';
 import { get, post, put } from '../api.js';
 import { Icon } from '../icons.js';
+import { pushCloser } from '../hotkeys.js';
 import { taskTitle } from '../events.js';
 
 export const nativeExit = () => Boolean(window.pywebview && window.pywebview.api && window.pywebview.api.exit);
@@ -12,7 +13,7 @@ export function openExitDialog() { setState({ exitDialog: true }); }
 
 // Слушаем запрос из pywebview: пользователь нажал × окна (Python отменил закрытие и просит показать диалог).
 export function installExitRequestListener() {
-  window.addEventListener('doclens-exit-request', openExitDialog);
+  window.addEventListener('foliant-exit-request', openExitDialog);
 }
 
 async function perform(action, remember) {
@@ -27,7 +28,7 @@ async function perform(action, remember) {
     else { const r = await post('/app/exit', { action }); closed = Boolean(r.closed); }
   } catch { /* сервер мог уже остановиться — это нормально для quit */ }
   setState({ exitDialog: false, exited: action === 'quit' ? 'quit' : 'background', exitClosed: closed });
-  if (action === 'quit') window.dispatchEvent(new CustomEvent('doclens-stop-events'));
+  if (action === 'quit') window.dispatchEvent(new CustomEvent('foliant-stop-events'));
   // вкладку можно закрыть скриптом только если её открыли скриптом; иначе браузер ругается в консоль
   if (!closed && (window.opener || history.length <= 1)) { try { window.close(); } catch { /* нельзя */ } }
 }
@@ -40,9 +41,7 @@ export function ExitDialog() {
   useEffect(() => {
     if (!open) return undefined;
     get('/app/state').then(setInfo).catch(() => setInfo({ active_tasks: [], can_close_window: false }));
-    const onKey = (e) => { if (e.key === 'Escape') setState({ exitDialog: false }); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return pushCloser(() => setState({ exitDialog: false }));
   }, [open]);
   if (!open) return null;
   const tasks = (info?.active_tasks || []).map((x) => state.tasks[x.id] ? taskTitle(state.tasks[x.id]) : x.title);

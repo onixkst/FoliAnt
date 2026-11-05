@@ -5,8 +5,8 @@
   python tools/verify_env.py --docling-python D:\\docling-env\\Scripts\\python.exe --artifacts D:\\docling-models
   python tools/verify_env.py --ollama-url http://127.0.0.1:11434 --skip-server
 
-Только стандартная библиотека (проект DocLens подгружается, если доступен). Ничего не устанавливает, документы
-не читает, конвертацию не запускает. Каждый пункт имеет код V-xx из VERIFY_ON_PC.md.
+Только стандартная библиотека (проект FoliAnt подгружается, если доступен). Ничего не устанавливает, документы
+не читает, конвертацию не запускает. Каждый пункт имеет код V-xx.
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def c_sqlite():
         con.execute("INSERT INTO t VALUES ('Регистр REG_0x1F задаёт режим')")
         hit = con.execute("SELECT count(*) FROM t WHERE t MATCH 'регистр'").fetchone()[0]
     except sqlite3.Error as exc:
-        return FAIL, f"sqlite {sqlite3.sqlite_version}: FTS5 недоступен ({exc}) — ключевой поиск (M4) работать не будет"
+        return FAIL, f"sqlite {sqlite3.sqlite_version}: FTS5 недоступен ({exc}) — ключевой поиск работать не будет"
     d = Path(tempfile.mkdtemp())
     wal = sqlite3.connect(d / "x.db").execute("PRAGMA journal_mode=WAL").fetchone()[0]
     return (OK if hit == 1 and wal == "wal" else WARN), f"sqlite {sqlite3.sqlite_version}; FTS5 ok (кириллица ищется: {hit}); journal={wal}"
@@ -220,9 +220,9 @@ def c_disk():
     return (OK if free > 5 else WARN), f"{free:.1f} ГБ свободно на диске проекта"
 
 
-@check("V12", "Сервер DocLens: старт, API, MIME, SSE (демо-режим)")
+@check("V12", "Сервер FoliAnt: старт, API, MIME, SSE (демо-режим)")
 def c_server():
-    tmp = Path(tempfile.mkdtemp(prefix="doclens-verify-"))
+    tmp = Path(tempfile.mkdtemp(prefix="foliant-verify-"))
     proc = subprocess.Popen([sys.executable, str(ROOT / "start.py"), "--demo", "--no-window", "--data-dir", str(tmp / "данные"),
                              "--idle-exit", "4"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
     try:
@@ -230,7 +230,7 @@ def c_server():
         if not url.startswith("http://127.0.0.1:"):
             return FAIL, f"нет адреса на stdout; stderr={proc.stderr.read()[:300]!r}"
         base, token = url.split("/?token=")
-        h = {"X-DocLens-Token": token}
+        h = {"X-FoliAnt-Token": token}
         info = http(f"{base}/api/system/info", headers=h)
         req = urllib.request.Request(f"{base}/js/main.js", headers=h)
         with urllib.request.urlopen(req, timeout=10) as r:
@@ -254,11 +254,11 @@ def c_server():
 
 @check("V13", "Офлайн-аудит: сервер слушает только 127.0.0.1 и никуда не подключается (демо-режим)")
 def c_offline_audit():
-    """Запускает программу, выполняет типичные запросы и смотрит через psutil сокеты процесса и его потомков (п. 14 ТЗ)."""
+    """Запускает программу, выполняет типичные запросы и смотрит через psutil сокеты процесса и его потомков."""
     import ipaddress
 
     import psutil
-    tmp = Path(tempfile.mkdtemp(prefix="doclens-audit-"))
+    tmp = Path(tempfile.mkdtemp(prefix="foliant-audit-"))
     proc = subprocess.Popen([sys.executable, str(ROOT / "start.py"), "--demo", "--no-window", "--data-dir", str(tmp / "данные"),
                              "--idle-exit", "6"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
     try:
@@ -266,7 +266,7 @@ def c_offline_audit():
         if not url.startswith("http://127.0.0.1:"):
             return FAIL, f"нет адреса на stdout; stderr={proc.stderr.read()[:300]!r}"
         base, token = url.split("/?token=")
-        h = {"X-DocLens-Token": token}
+        h = {"X-FoliAnt-Token": token}
         for path in ("/api/system/info", "/api/ollama/status", "/api/models", "/api/docling/status", "/api/search/options", "/api/diagnostics/report",
                      "/api/system/licenses", "/api/profiles/suggest", "/api/system/memory"):
             try:
@@ -385,7 +385,7 @@ def check_ollama(url: str) -> None:
 
 
 def check_ollama_scan(url: str, model: str | None) -> None:
-    """V40–V42 (M3): то, на что опирается полный скан и чего нельзя узнать без настоящей модели. Нужна загруженная LLM."""
+    """V40–V42: то, на что опирается полный скан и чего нельзя узнать без настоящей модели. Нужна загруженная LLM."""
     url = url.rstrip("/")
     try:
         if not model:
@@ -456,7 +456,7 @@ def check_ollama_scan(url: str, model: str | None) -> None:
 
 
 def check_embedding_quality(url: str, model: str | None = None) -> None:
-    """V43 (M4): пригодна ли эмбеддинг-модель для русского — близость осмысленной пары выше, чем у посторонней, и счёт токенов."""
+    """V43: пригодна ли эмбеддинг-модель для русского — близость осмысленной пары выше, чем у посторонней, и счёт токенов."""
     url = url.rstrip("/")
     try:
         if not model:
@@ -586,7 +586,7 @@ def check_docling_convert(py: str, artifacts: str | None, worker: str | None = N
 # ------------------------------------------------------------------------------------
 def render() -> str:
     marks = {OK: "[ OK ]", WARN: "[WARN]", FAIL: "[FAIL]", SKIP: "[skip]"}
-    lines = [f"DocLens verify_env  {time.strftime('%Y-%m-%d %H:%M:%S')}  {platform.platform()}", ""]
+    lines = [f"FoliAnt verify_env  {time.strftime('%Y-%m-%d %H:%M:%S')}  {platform.platform()}", ""]
     for r in RESULTS:
         lines.append(f"{marks[r['status']]} {r['code']:<4} {r['title']}")
         if r["detail"]:
@@ -597,7 +597,7 @@ def render() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Проверка окружения DocLens")
+    ap = argparse.ArgumentParser(description="Проверка окружения FoliAnt")
     ap.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     ap.add_argument("--docling-python", help="python.exe окружения Docling")
     ap.add_argument("--artifacts", help="папка моделей Docling (artifacts_path)")
@@ -607,7 +607,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--scan-check", nargs="?", const="", default=None, metavar="МОДЕЛЬ",
                     help="проверки Ollama для полного скана (V40–V42): символы на токен, молчаливое усечение, think; грузит модель, может занять минуты")
     ap.add_argument("--skip-ollama", action="store_true")
-    ap.add_argument("--skip-server", action="store_true", help="не запускать пробный сервер DocLens")
+    ap.add_argument("--skip-server", action="store_true", help="не запускать пробный сервер FoliAnt")
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "verify_report")
     ap.add_argument("--dump-samples", nargs="?", const=str(ROOT / "data" / "verify_samples"), default=None,
                     help="сохранить сырые ответы Ollama и nvidia-smi в папку (по умолчанию data/verify_samples) — для сверки формата")

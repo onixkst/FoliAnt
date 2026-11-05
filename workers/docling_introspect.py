@@ -1,4 +1,4 @@
-"""Интроспекция установленного Docling (запускается в окружении Docling, без зависимостей от программы DocLens).
+"""Интроспекция установленного Docling (запускается в окружении Docling, без зависимостей от программы FoliAnt).
 
 Возможности определяются во время работы (feature-detection), а не предположениями о версии: один и тот же код
 должен переживать разные версии Docling (в 2.143 `force_full_page_ocr` уже заменён на `OcrMode.FULL_PAGE` и т. п.).
@@ -185,7 +185,7 @@ def introspect(artifacts: str | None = None) -> dict[str, Any]:
 
 
 def check_items(info: dict[str, Any], want: dict[str, bool] | None = None) -> list[dict[str, Any]]:
-    """Чек-лист установки (п. 6.1): [{id, status: ok|warn|fail, value, data}]."""
+    """Чек-лист установки: [{id, status: ok|warn|fail, value, data}]."""
     items: list[dict[str, Any]] = []
 
     def add(i: str, status: str, value: Any = None, **data: Any) -> None:

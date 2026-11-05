@@ -1,9 +1,10 @@
-// Встроенный просмотрщик PDF на pdf.js (п. 9.4 ТЗ): страница за страницей, масштаб, поиск по тексту, подсветка цитат.
+// Встроенный просмотрщик PDF на pdf.js: страница за страницей, масштаб, поиск по тексту, подсветка цитат.
 // Файлы pdf.js лежат в static/vendor/pdfjs, PDF отдаёт локальный сервер с поддержкой Range.
 import { html, useEffect, useRef, useState } from '../lib.js';
 import { t } from '../i18n.js';
 import { Icon } from '../icons.js';
-import { findRanges, buildPageText, splitByItems } from './textmatch.js';
+import { findRanges, buildPageText, splitByItems, termRanges, subtractRanges, mergeRanges } from './textmatch.js';
+import { useStore } from '../store.js';
 
 const BASE = '/vendor/pdfjs/';
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
@@ -44,13 +45,14 @@ async function pageItems(pdf, cache, n) {
 
 function markItem(div, str, parts) {
   // div содержит единственный текстовый узел; заменяем его кусками с <mark>
-  const cuts = parts.map((p) => [p.from, p.to]).sort((a, b) => a[0] - b[0]);
+  const cuts = parts.map((p) => [p.from, p.to, p.cls || 'pdf-hit']).sort((a, b) => a[0] - b[0]);
   div.textContent = '';
   let pos = 0;
-  for (const [a, b] of cuts) {
+  for (const [a, b, cls] of cuts) {
+    if (a < pos) continue;
     if (a > pos) div.append(str.slice(pos, a));
     const m = document.createElement('mark');
-    m.className = 'pdf-hit';
+    m.className = cls;
     m.textContent = str.slice(a, b);
     div.append(m);
     pos = b;
@@ -58,20 +60,31 @@ function markItem(div, str, parts) {
   if (pos < str.length) div.append(str.slice(pos));
 }
 
-function applyHighlights(textLayer, queries) {
+// Цитаты и поисковая строка (`pdf-hit`) и слова вопроса (`pdf-term`, не поверх цитат). Возвращает число подсвеченных элементов цитат.
+function applyHighlights(textLayer, queries, terms) {
   const items = textLayer.textContentItemsStr;
   const divs = textLayer.textDivs;
-  if (!items || !divs || !queries.length) return 0;
+  if (!items || !divs || (!queries.length && !terms.length)) return 0;
   const { text, offsets } = buildPageText(items);
-  const ranges = queries.flatMap((q) => findRanges(text, q));
-  const parts = splitByItems(ranges, items, offsets);
+  const hit = mergeRanges(queries.flatMap((q) => findRanges(text, q)));
+  const word = subtractRanges(termRanges(text, terms), hit);
+  const parts = [...splitByItems(hit, items, offsets).map((p) => ({ ...p, cls: 'pdf-hit' })),
+    ...splitByItems(word, items, offsets).map((p) => ({ ...p, cls: 'pdf-term' }))];
   const byItem = new Map();
   for (const p of parts) byItem.set(p.item, [...(byItem.get(p.item) || []), p]);
   for (const [i, ps] of byItem) if (divs[i]) markItem(divs[i], items[i], ps);
-  return byItem.size;
+  return new Set(splitByItems(hit, items, offsets).map((p) => p.item)).size;
 }
 
-export function PdfViewer({ docId, page, pageHi, highlights = [], onFailed }) {
+function pageHasHits(items, queries, terms) {
+  const { text } = buildPageText(items);
+  return queries.some((q) => findRanges(text, q).length) || termRanges(text, terms).length > 0;
+}
+
+export function PdfViewer({ docId, page, pageHi, highlights = [], terms = [], onFailed }) {
+  const darkSetting = useStore((s) => s.settings['ui.pdf_dark']);
+  useStore((s) => s.settings['ui.theme']);
+  useStore((s) => s.rev);
   const [pdf, setPdf] = useState(null);
   const [num, setNum] = useState(page || 1);
   const [zoom, setZoom] = useState('fit');
@@ -84,6 +97,7 @@ export function PdfViewer({ docId, page, pageHi, highlights = [], onFailed }) {
   const layer = useRef(null);
   const cache = useRef(new Map());
   const token = useRef(0);
+  const cursor = useRef({ idx: -1, pending: null });     // текущая подсвеченная находка на странице и отложенный переход после смены страницы
   const numPages = pdf ? pdf.numPages : 0;
 
   useEffect(() => {                                           // открыть документ
@@ -106,7 +120,7 @@ export function PdfViewer({ docId, page, pageHi, highlights = [], onFailed }) {
   }, []);
 
   const queries = [...highlights, ...(query.trim().length >= 2 ? [query.trim()] : [])];
-  const qkey = JSON.stringify(queries);
+  const qkey = JSON.stringify([queries, terms]);
   useEffect(() => {                                           // нарисовать страницу
     if (!pdf || !canvas.current || !layer.current || num < 1 || num > pdf.numPages) return undefined;
     const my = ++token.current;
@@ -131,12 +145,15 @@ export function PdfViewer({ docId, page, pageHi, highlights = [], onFailed }) {
       const tl = new lib.TextLayer({ textContentSource: p.streamTextContent(), container: host, viewport });
       await Promise.all([renderTask.promise, tl.render()]);
       if (token.current !== my) return;
-      const n = applyHighlights(tl, queries);
-      setHits(queries.length ? n : null);
+      const n = applyHighlights(tl, queries, terms);
+      setHits(queries.length || terms.length ? host.querySelectorAll('mark').length : null);
+      cursor.current.idx = -1;
       // фрагмент занимает несколько страниц, а слова встречаются дальше: переходим к первой странице с подсветкой
       if (highlights.length && n === 0 && pageHi && num < pageHi && num >= (page || 1)) { setNum(num + 1); return; }
-      const first = host.querySelector('mark.pdf-hit');
-      if (first && box.current && highlights.length) first.scrollIntoView({ block: 'center', inline: 'nearest' });
+      const pending = cursor.current.pending;
+      cursor.current.pending = null;
+      if (pending) focusMark(pending === 'last' ? host.querySelectorAll('mark').length - 1 : 0);
+      else if (highlights.length && host.querySelector('mark.pdf-hit')) focusMark([...host.querySelectorAll('mark')].findIndex((m) => m.classList.contains('pdf-hit')));
       setStatus('ready');
     })().catch((e) => {
       if (e && e.name === 'RenderingCancelledException') return;
@@ -145,6 +162,38 @@ export function PdfViewer({ docId, page, pageHi, highlights = [], onFailed }) {
     return () => { if (renderTask) renderTask.cancel(); };
   }, [pdf, num, zoom, width, qkey]);
 
+  const focusMark = (idx) => {                                // выделить находку №idx на странице и прокрутить к ней
+    const marks = [...layer.current.querySelectorAll('mark')];
+    marks.forEach((m) => m.classList.remove('pdf-current'));
+    const m = marks[idx];
+    if (!m) return;
+    m.classList.add('pdf-current');
+    cursor.current.idx = idx;
+    m.scrollIntoView({ block: 'center', inline: 'nearest' });
+  };
+  const stepHit = async (dir) => {                            // следующая/предыдущая находка, при необходимости — на другой странице
+    const count = layer.current ? layer.current.querySelectorAll('mark').length : 0;
+    const idx = cursor.current.idx + dir;
+    if (idx >= 0 && idx < count) { focusMark(idx); return; }
+    if (!pdf || !(queries.length || terms.length)) return;
+    setStatus('searching');
+    for (let step = 1; step < pdf.numPages; step += 1) {
+      const n = ((num - 1 + dir * step + pdf.numPages * 2) % pdf.numPages) + 1;
+      if (pageHasHits(await pageItems(pdf, cache.current, n), queries, terms)) {
+        cursor.current.pending = dir > 0 ? 'first' : 'last';
+        setNum(n);
+        return;
+      }
+    }
+    setStatus('ready');
+  };
+  const onViewerKey = (e) => {
+    if ((e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) || e.key === 'F3') {
+      e.preventDefault();
+      stepHit(e.key === 'ArrowUp' || (e.key === 'F3' && e.shiftKey) ? -1 : 1);
+    }
+  };
+  const dark = darkSetting === 'on' || (darkSetting !== 'off' && document.documentElement.dataset.theme === 'dark');
   const go = (n) => setNum(Math.max(1, Math.min(numPages || 1, n)));
   const zoomBy = (dir) => {
     const cur = zoom === 'fit' ? ZOOM_STEPS.find((z) => z >= 1) : zoom;
@@ -164,7 +213,7 @@ export function PdfViewer({ docId, page, pageHi, highlights = [], onFailed }) {
     setStatus('ready'); setHits(0);
   };
 
-  return html`<div class="pdf-viewer">
+  return html`<div class=${`pdf-viewer${dark ? ' pdf-dark' : ''}`} tabIndex="-1" onKeyDown=${onViewerKey}>
     <div class="pdf-bar">
       <button type="button" class="icon-btn" aria-label=${t('viewer.prev')} title=${t('viewer.prev')} disabled=${num <= 1} onClick=${() => go(num - 1)}><${Icon} name="left" size=${16} /></button>
       <input class="input pdf-page" type="number" min="1" max=${numPages || 1} value=${num} aria-label=${t('viewer.page')}
@@ -179,7 +228,10 @@ export function PdfViewer({ docId, page, pageHi, highlights = [], onFailed }) {
       <input class="input pdf-find" type="search" placeholder=${t('viewer.find')} aria-label=${t('viewer.find')} value=${query}
         onInput=${(e) => setQuery(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') findNext(e.shiftKey ? -1 : 1); }} />
       <button type="button" class="icon-btn" aria-label=${t('viewer.find_next')} title=${t('viewer.find_next')} onClick=${() => findNext(1)}><${Icon} name="search" size=${16} /></button>
-      ${hits === 0 && queries.length ? html`<span class="muted small-text">${t('viewer.no_hits')}</span>` : null}
+      ${queries.length || terms.length ? html`
+        <button type="button" class="icon-btn" aria-label=${t('viewer.prev_hit')} title=${t('viewer.prev_hit')} onClick=${() => stepHit(-1)}><${Icon} name="up" size=${16} /></button>
+        <button type="button" class="icon-btn" aria-label=${t('viewer.next_hit')} title=${t('viewer.next_hit')} onClick=${() => stepHit(1)}><${Icon} name="down" size=${16} /></button>` : null}
+      ${hits === 0 && (queries.length || terms.length) ? html`<span class="muted small-text">${t('viewer.no_hits')}</span>` : null}
     </div>
     <div class="pdf-scroll" ref=${box}>
       ${status === 'error' ? html`<div class="pdf-msg err-text">${t('viewer.error')}</div>` : null}

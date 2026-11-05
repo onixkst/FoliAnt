@@ -1,4 +1,4 @@
-"""Задача `index.build` — построение и обновление индекса (чанки + FTS5 [+ эмбеддинги]) инкрементально (п. 8.3 ТЗ)."""
+"""Задача `index.build` — построение и обновление индекса (чанки + FTS5 [+ эмбеддинги]) инкрементально."""
 from __future__ import annotations
 
 import asyncio
@@ -66,6 +66,16 @@ async def _embed_doc(ctx: TaskContext, store: IndexStore, ollama, doc_id: int, n
         dim = len(row["emb"]) // 4 if row else 0
     store.finish_embeddings(doc_id, model, doc_prefix, dim)
     return done
+
+
+def queue_after_convert(tasks, settings, md_paths: list[str]) -> dict | None:
+    """Поставить в очередь обновление индекса для только что конвертированных .md (настройка `docling.auto_index`)."""
+    if not md_paths or not settings.get("docling.auto_index"):
+        return None
+    model = str(settings.get("models.embed") or "")
+    params = {"targets": list(md_paths), "glob": "*.md", "recursive": False, "rag": RO.validate(settings.get("rag.options")),
+              "embed": bool(model), "embed_model": model}
+    return tasks.create(KIND, params, None)
 
 
 def index_kind(ollama, db) -> TaskKind:

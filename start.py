@@ -1,4 +1,4 @@
-"""Запуск DocLens: сервер + окно.
+"""Запуск FoliAnt: сервер + окно.
 
   python start.py                 # обычный запуск
   python start.py --demo          # демо-режим: заглушки Ollama и Docling, данные в data/demo
@@ -17,6 +17,7 @@ import json
 import logging
 import logging.handlers
 import os
+import platform
 import sys
 import threading
 import time
@@ -42,7 +43,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from app import APP_NAME, __version__, exitguard, instance, launcher, platform_win  # noqa: E402
-from app.config import AppConfig  # noqa: E402
+from app.config import APP_USER_MODEL_ID, AppConfig, python_matches_target, target_python_version  # noqa: E402
+from app.tray import TrayIcon, spawn_window  # noqa: E402
 from app.window import WindowControl  # noqa: E402
 
 HARD_EXIT_S = 25.0          # столько секунд даётся на остановку после запроса выхода, затем процесс завершается принудительно
@@ -77,7 +79,7 @@ def setup_logging(logs_dir: Path) -> None:
 def fatal(message: str) -> None:
     """Серьёзная ошибка запуска: в stderr, в журнал и (на Windows без консоли) окном — иначе её никто не увидит."""
     print(f"{APP_NAME}: {message}", file=sys.stderr)
-    logging.getLogger("doclens").error(message)
+    logging.getLogger("foliant").error(message)
     if platform_win.is_windows() and (sys.stderr is None or not sys.stderr.isatty()):
         try:
             import ctypes
@@ -106,7 +108,7 @@ def http_quit(info: dict, timeout: float = 5.0) -> bool:
     """Попросить работающий экземпляр завершиться (POST /api/app/exit)."""
     req = urllib.request.Request(
         f"http://127.0.0.1:{info['port']}/api/app/exit", json.dumps({"action": "quit"}).encode(),
-        {"Content-Type": "application/json", "X-DocLens-Token": info["token"]})
+        {"Content-Type": "application/json", "X-FoliAnt-Token": info["token"]})
     try:
         with urllib.request.urlopen(req, timeout=timeout):
             return True
@@ -156,7 +158,10 @@ def main(argv: list[str] | None = None) -> int:
     cfg = AppConfig(data_dir=data_dir, root=ROOT, demo=args.demo, dev=args.dev, port=args.port,
                     idle_exit_s=args.idle_exit)
     setup_logging(cfg.logs_dir)
-    log = logging.getLogger("doclens")
+    log = logging.getLogger("foliant")
+    if not python_matches_target(sys.version_info):
+        log.warning("Python %s: программа рассчитана на %s (файл PYTHON_VERSION); часть библиотек может не работать",
+                    platform.python_version(), target_python_version())
 
     running = instance.find_running(cfg.data_dir)
     if running:
@@ -179,12 +184,24 @@ def main(argv: list[str] | None = None) -> int:
         log.exception("не удалось запустить сервер")
         fatal("не удалось запустить сервер, подробности в data/logs/start.log")
         return 2
+    platform_win.set_app_user_model_id(APP_USER_MODEL_ID)
     job = platform_win.kill_children_on_exit()      # Windows: воркеры и ollama serve завершаются вместе с программой при любом выходе
     log.info("задание «убить потомков при выходе»: %s", "создано" if job else "не создано (потомки завершаются явно при выходе)")
     instance.write(cfg.data_dir, port=server.port, token=cfg.token, instance_id=cfg.instance_id,
                    pid=os.getpid())
     log.info("%s %s: сервер на порту %s (demo=%s)", APP_NAME, __version__, server.port, cfg.demo)
     control: WindowControl = server.app.state.window
+    tray: TrayIcon | None = None
+
+    def show_tray() -> None:
+        """В фоновом режиме окна нет, поэтому без значка в трее незаметно, что программа ещё работает."""
+        nonlocal tray
+        if tray is not None or not server.app.state.svc.settings.get("app.tray"):
+            return
+        tray = TrayIcon(APP_NAME, cfg.icon_path, lang=str(server.app.state.svc.settings.get("ui.language")),
+                        on_open=lambda: spawn_window(ROOT), on_quit=server.request_exit)
+        if not tray.start():
+            tray = None
     try:
         if args.no_window:
             print(server.url, flush=True)
@@ -205,7 +222,8 @@ def main(argv: list[str] | None = None) -> int:
                 elif action == "background":
                     control.background = True
                     cfg.idle_exit_s = 0
-                    log.info("окно закрыто, программа работает в фоне (вернуть окно: Start.bat; выйти: Start.bat --quit)")
+                    show_tray()
+                    log.info("окно закрыто, программа работает в фоне (вернуть окно: значок в трее или Start.bat; выйти: Start.bat --quit)")
                 else:
                     cfg.idle_exit_s = launcher.idle_policy(mode, cfg)
             else:
@@ -214,6 +232,8 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         log.info("остановка по Ctrl+C")
     finally:
+        if tray is not None:
+            tray.stop()
         start_exit_watchdog()
         try:                                       # читаем до остановки сервера: потом база закрыта
             keep = not server.app.state.svc.settings.get("ollama.stop_on_exit")
@@ -235,7 +255,7 @@ def run() -> int:
     except SystemExit as exc:
         return int(exc.code or 0) if isinstance(exc.code, int) or exc.code is None else 1
     except Exception:  # noqa: BLE001 — без консоли иначе исключение пропало бы бесследно
-        logging.getLogger("doclens").exception("необработанная ошибка")
+        logging.getLogger("foliant").exception("необработанная ошибка")
         fatal("необработанная ошибка, подробности в data/logs/start.log")
         return 1
 

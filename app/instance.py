@@ -50,6 +50,6 @@ def find_running(data_dir: Path, timeout: float = 1.0) -> dict[str, Any] | None:
             data = json.load(r)
     except (OSError, ValueError, urllib.error.URLError, KeyError):
         return None
-    if data.get("app") == "doclens" and data.get("instance") == info.get("instance"):
+    if data.get("app") == "foliant" and data.get("instance") == info.get("instance"):
         return info
     return None

@@ -26,10 +26,6 @@ export const Segmented = ({ value, options, onChange, ariaLabel }) => html`
 export const PageHeader = ({ title, children }) => html`
   <header class="page-header"><h1>${title}</h1><div class="page-actions">${children}</div></header>`;
 
-export const Placeholder = ({ stage }) => html`
-  <div class="card placeholder"><${Icon} name="info" size=${22} />
-    <p>${t('page.placeholder', { stage })}</p></div>`;
-
 export function TrafficLight({ level, label }) {
   return html`<span class=${`traffic tl-${level}`} role="status"><span class="dot" aria-hidden="true"></span>${label}</span>`;
 }

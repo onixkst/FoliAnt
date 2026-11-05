@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Собрать THIRD_PARTY_LICENSES.txt: тексты лицензий пакетов Python (из LICENSES/ собранного комплекта) и файлов в static/vendor.
+"""Собрать THIRD_PARTY_LICENSES.txt: тексты лицензий пакетов Python (из program/LICENSES собранного комплекта) и файлов в static/vendor.
 
-  python tools/build_portable.py --out dist/DocLens-portable
-  python tools/gen_licenses.py --from dist/DocLens-portable/LICENSES     # → THIRD_PARTY_LICENSES.txt в корне проекта
+  python tools/build_portable.py
+  python tools/gen_licenses.py --from dist/FoliAnt-setup/program/LICENSES     # → THIRD_PARTY_LICENSES.txt в корне проекта
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HEADER = ("DocLens — лицензии сторонних компонентов / third-party licenses\n"
+HEADER = ("FoliAnt — лицензии сторонних компонентов / third-party licenses\n"
           "Сама программа не включает Docling и модели Ollama (отдельные продукты со своими лицензиями).\n"
           "The program does not bundle Docling or Ollama models (separate products with their own licenses).\n")
 

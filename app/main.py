@@ -34,7 +34,7 @@ from .window import WindowControl
 def _fix_mimetypes() -> None:
     """На Windows mimetypes читает реестр, где .js бывает text/plain — ES-модули тогда не загрузятся."""
     for ext, mime in ((".js", "text/javascript"), (".mjs", "text/javascript"), (".css", "text/css"),
-                      (".json", "application/json"), (".svg", "image/svg+xml"), (".wasm", "application/wasm")):
+                      (".json", "application/json"), (".svg", "image/svg+xml"), (".ico", "image/x-icon"), (".wasm", "application/wasm")):
         mimetypes.add_type(mime, ext)
 
 
@@ -43,11 +43,11 @@ async def _step(name: str, coro, timeout: float) -> None:
     try:
         await asyncio.wait_for(coro, timeout)
     except asyncio.TimeoutError:
-        logging.getLogger("doclens.exit").error("остановка «%s» не уложилась в %.0f с — пропускаем", name, timeout)
+        logging.getLogger("foliant.exit").error("остановка «%s» не уложилась в %.0f с — пропускаем", name, timeout)
     except Exception:  # noqa: BLE001
-        logging.getLogger("doclens.exit").exception("остановка «%s» завершилась ошибкой", name)
+        logging.getLogger("foliant.exit").exception("остановка «%s» завершилась ошибкой", name)
     else:
-        logging.getLogger("doclens.exit").info("остановка «%s»: %.1f с", name, time.monotonic() - t0)
+        logging.getLogger("foliant.exit").info("остановка «%s»: %.1f с", name, time.monotonic() - t0)
 
 
 def create_app(cfg: AppConfig) -> FastAPI:
@@ -76,6 +76,7 @@ def create_app(cfg: AppConfig) -> FastAPI:
         tasks.register(scan_engine.scan_kind(ollama, db, docling))
         tasks.register(scan_compare.compare_kind(ollama, db, docling))
         tasks.register(rag_indexer.index_kind(ollama, db))
+        docling.on_converted = lambda paths: rag_indexer.queue_after_convert(tasks, settings, paths)
         tasks.register(rag_tasks.rag_kind(ollama, db))
         tasks.register(rag_tasks.words_kind(db))
         TemplateStore(db).seed()

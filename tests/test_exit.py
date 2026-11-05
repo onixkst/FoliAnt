@@ -80,7 +80,7 @@ def test_run_webview_wires_events_and_control(api_env):
 
 def test_closing_ask_cancels_and_asks_page(api_env):
     assert api_env.api._on_closing() is False                      # × → закрытие отменено
-    assert wait_for(lambda: any("doclens-exit-request" in s for s in api_env.wv.calls["evaluated"]))
+    assert wait_for(lambda: any("foliant-exit-request" in s for s in api_env.wv.calls["evaluated"]))
     assert api_env.control.choice is None
 
 
@@ -125,7 +125,7 @@ def test_drop_forwards_full_paths_to_page(api_env):
         {"name": "x.md", "pywebviewFullPath": r"D:\x.md"}, {"name": "no-path"}]}}
     api_env.api._on_drop(event)
     script = api_env.wv.calls["evaluated"][-1]
-    assert script.startswith("window.__doclensDrop && window.__doclensDrop(")
+    assert script.startswith("window.__foliantDrop && window.__foliantDrop(")
     payload = json.loads(script[script.index("(", 30) + 1:-1])
     assert payload == ["D:\\Документы\\файл.pdf", "D:\\x.md"]      # кириллица и обратные слеши не портятся
 
@@ -244,7 +244,7 @@ def test_start_quit_stops_running_instance(tmp_path):
     try:
         url = proc.stdout.readline().strip()
         port = url.split(":")[2].split("/")[0]
-        assert json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=5))["app"] == "doclens"
+        assert json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=5))["app"] == "foliant"
         r = subprocess.run([sys.executable, str(ROOT / "start.py"), "--demo", "--quit", "--data-dir", str(tmp_path / "d")],
                            capture_output=True, text=True, encoding="utf-8", timeout=30)
         assert r.returncode == 0 and "остановлена" in r.stdout
@@ -301,7 +301,7 @@ def test_fatal_reports_to_stderr_and_message_box(monkeypatch, capsys):
     monkeypatch.setattr(start.platform_win, "is_windows", lambda: True)
     monkeypatch.setattr(start.sys, "stderr", types.SimpleNamespace(isatty=lambda: False, write=lambda s: None, flush=lambda: None))
     start.fatal("что-то сломалось")
-    assert boxes == [("что-то сломалось", "DocLens", 0x10)]                  # без консоли ошибку показывает окно
+    assert boxes == [("что-то сломалось", "FoliAnt", 0x10)]                  # без консоли ошибку показывает окно
 
 
 def test_process_really_exits_even_with_a_stray_non_daemon_thread(tmp_path):
@@ -329,7 +329,7 @@ def test_server_starts_without_any_standard_streams_like_pythonw(tmp_path):
         assert wait_for(lambda: (data / "instance.json").exists(), 20), proc.poll()
         info = json.loads((data / "instance.json").read_text(encoding="utf-8"))
         r = urllib.request.urlopen(f"http://127.0.0.1:{info['port']}/api/ping", timeout=5)
-        assert json.load(r)["app"] == "doclens"
+        assert json.load(r)["app"] == "foliant"
         assert proc.wait(timeout=25) == 0                                  # и штатно завершается по простою
     finally:
         if proc.poll() is None:
@@ -375,14 +375,14 @@ def test_js_api_exposes_only_intended_methods_and_never_walks_the_window(api_env
     api._webview = Tripwire()
     exposed = pywebview_exposed_functions(api)
     assert touched == []
-    assert set(exposed) == {"ping", "pick_files", "pick_folder", "exit"}, exposed
+    assert set(exposed) == {"ping", "pick_files", "pick_folder", "exit", "set_progress"}, exposed
     assert exposed["exit"] == ["action"] and exposed["pick_files"] == ["exts", "multiple"]
 
 
 def test_desktop_api_has_no_public_non_method_attributes():
     api = desktop.DesktopApi()
     public = [n for n in dir(api) if not n.startswith("_")]
-    assert sorted(public) == ["exit", "pick_files", "pick_folder", "ping"]
+    assert sorted(public) == ["exit", "pick_files", "pick_folder", "ping", "set_progress"]
 
 
 # ------------------------------- надёжное завершение (python.exe не должен оставаться в памяти) -------------------------
@@ -464,7 +464,7 @@ async def test_shutdown_steps_are_time_limited_and_do_not_block_exit(caplog):
     import logging
 
     from app.main import _step
-    caplog.set_level(logging.INFO, logger="doclens.exit")
+    caplog.set_level(logging.INFO, logger="foliant.exit")
     async def hang():
         await asyncio.sleep(60)
     t0 = time.monotonic()

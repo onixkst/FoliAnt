@@ -27,6 +27,10 @@ SPEC: dict[str, tuple[str, Any, float | None, float | None, tuple[str, ...] | No
     "no_llm": ("bool", False, None, None, None),
     "max_windows": ("int", 0, 0, 1_000_000, None),
     "unload_after": ("bool", True, None, None, None),
+    "hyde": ("bool", False, None, None, None),            # перед поиском модель пишет ответ-гипотезу, и ищем по вопросу вместе с ней
+    "rerank": ("bool", False, None, None, None),          # модель переоценивает найденные чанки перед ответом
+    "rerank_pool": ("int", 20, 3, 200, None),             # сколько кандидатов отдать на переоценку
+    "rerank_model": ("str", "", None, None, None),        # пусто = модель поиска
 }
 DEFAULTS: dict[str, Any] = {k: v[1] for k, v in SPEC.items()}
 

@@ -1,4 +1,4 @@
-"""M5: сравнение двух моделей — выборка окон, прогоны A и B, метрики, согласие, «использовать как итог», продолжение, экспорт."""
+"""Сравнение двух моделей — выборка окон, прогоны A и B, метрики, согласие, «использовать как итог», продолжение, экспорт."""
 from __future__ import annotations
 
 import pytest
@@ -12,7 +12,8 @@ from test_scan_engine import QUESTION, body, make_md, result, run, sc, start  # 
 
 def cbody(c, **kw):
     cmp = {"sample_mode": "all", "n": 20, "seed": 1, **kw.pop("compare", {})}
-    return {**body(c, **kw), "llm_b": "gemma3:12b", "compare": cmp}
+    llm_b = kw.pop("llm_b", "gemma3:12b")
+    return {**body(c, **kw), "llm_b": llm_b, "compare": cmp}
 
 
 def compare(c, **kw):
@@ -41,7 +42,7 @@ def test_choose_sample_modes_are_deterministic_and_ordered():
 
 def test_compare_options_validation():
     d = CMP.validate({})
-    assert d == {"sample_mode": "random", "n": 20, "seed": 1, "unload_between": True, "final": True}
+    assert d == {"sample_mode": "random", "n": 20, "seed": 1, "unload_between": True, "final": True, "params_b": {}, "extra": []}
     for bad in ({"n": 0}, {"sample_mode": "last"}, {"unload_between": "yes"}, {"seed": -1}, {"n": 1.5}):
         with pytest.raises(CMP.CompareOptionError):
             CMP.validate(bad)
@@ -246,3 +247,50 @@ def test_generic_retry_restarts_the_whole_comparison(sc):
     r = sc.post(f"/api/tasks/{tid}/retry")
     v2 = wait_task(sc, r.json()["task"]["id"])
     assert v2["state"] == "done" and v2["progress"]["total"] == 4
+
+
+# ---------------------------------- больше двух сторон и сравнение настроек одной модели -----------------------
+def test_compare_options_accept_parameter_overrides_and_extra_sides():
+    d = CMP.validate({"params_b": {"temperature": 0.5}, "extra": [{"llm": "m3", "params": {"num_ctx": 4096}}]})
+    assert d["params_b"] == {"temperature": 0.5} and d["extra"] == [{"llm": "m3", "params": {"num_ctx": 4096}}]
+    for bad in ({"params_b": {"temperature": "hot"}}, {"params_b": 5}, {"extra": "x"}, {"extra": [{"llm": "a"}] * 3}):
+        with pytest.raises(CMP.CompareOptionError):
+            CMP.validate(bad)
+    sides = CMP.build_sides("a", "b", d)
+    assert [s["label"] for s in sides] == ["A", "B", "C"] and sides[1]["params"] == {"temperature": 0.5}
+    assert CMP.duplicate_sides(CMP.build_sides("a", "a", CMP.validate({}))) and not CMP.duplicate_sides(CMP.build_sides("a", "a", d))
+
+
+def test_compare_settings_of_one_model_is_allowed_and_applies_overrides(sc):
+    tid, v = compare(sc, llm_b="qwen3:8b", compare={"params_b": {"temperature": 0.7}})
+    assert v["state"] == "done", v
+    rep = report(sc, tid)
+    assert rep["labels"] == ["A", "B"] and rep["metrics"]["A"]["model"] == rep["metrics"]["B"]["model"] == "qwen3:8b"
+    assert rep["sides"][1]["params"] == {"temperature": 0.7}
+
+
+def test_comparing_a_model_with_itself_and_equal_settings_is_rejected(sc):
+    r = sc.post("/api/search/compare", json=cbody(sc, llm_b="qwen3:8b"))
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "same_model"
+
+
+def test_three_sides_are_read_in_turn_and_reported_with_pairwise_agreement(sc):
+    tid, v = compare(sc, compare={"extra": [{"llm": "qwen3:8b", "params": {"temperature": 0.3}}]})
+    assert v["state"] == "done", v
+    rep = report(sc, tid)
+    assert rep["labels"] == ["A", "B", "C"] and rep["classes"] == ["all", "some", "none", "error"]
+    assert set(rep["metrics"]) == {"A", "B", "C"} and rep["metrics"]["C"]["model"] == "qwen3:8b"
+    assert v["progress"]["total"] == 3 * rep["agreement"]["total"] and v["progress"]["done"] == v["progress"]["total"]
+    assert rep["agreement"]["all"] > 0 and rep["agreement"]["some"] == 0 and rep["agreement"]["disagree_pct"] == 0
+    assert [(p["a"], p["b"]) for p in rep["pairs"]] == [("A", "B"), ("A", "C"), ("B", "C")] and all(p["agree_pct"] == 100 for p in rep["pairs"])
+    assert all(w["C"] is not None for w in rep["windows"])
+    assert sc.post(f"/api/search/{tid}/compare/use", json={"side": "C"}).json()["model"] == "qwen3:8b"
+    md = sc.get(f"/api/search/{tid}/compare/export").json()["text"]
+    assert "| Метрика | A | B | C |" in md and "| A — B |" in md and "## Итог C (qwen3:8b)" in md
+
+
+def test_three_side_export_to_excel_has_a_column_per_side(sc):
+    from openpyxl import load_workbook
+    tid, _ = compare(sc, compare={"extra": [{"llm": "qwen3:8b", "params": {"temperature": 0.3}}], "sample_mode": "first", "n": 2})
+    wb = load_workbook(sc.post(f"/api/export/{tid}", json={"format": "xlsx"}).json()["path"])
+    assert [c.value for c in wb["Метрики"][1]] == ["Метрика", "A", "B", "C"] and "Итог A-B-C" in wb.sheetnames

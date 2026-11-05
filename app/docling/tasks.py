@@ -1,4 +1,4 @@
-"""Задачи Docling: конвертация порциями страниц и переделка страниц с принудительным OCR (п. 6.4–6.6 ТЗ)."""
+"""Задачи Docling: конвертация порциями страниц и переделка страниц с принудительным OCR."""
 from __future__ import annotations
 
 import asyncio
@@ -26,7 +26,7 @@ def _log_cb(ctx: TaskContext):
 
 
 async def _unload_ollama(svc, ctx: TaskContext, opts: dict[str, Any], caps: dict[str, Any] | None) -> None:
-    """Docling на GPU и модель Ollama в VRAM мешают друг другу: выгружаем модели перед конвертацией (п. 6.2 ТЗ)."""
+    """Docling на GPU и модель Ollama в VRAM мешают друг другу: выгружаем модели перед конвертацией."""
     device_gpu = opts.get("device") in ("auto", "cuda") and bool(((caps or {}).get("torch") or {}).get("cuda"))
     if not device_gpu:
         return
@@ -175,7 +175,7 @@ async def _convert_file(svc, ctx: TaskContext, w: DoclingWorker, opts: dict[str,
     ctx.item({"doc_id": doc_id, "md": str(md_path), "src": src, "level": qrep["level"], "pages": qrep["total_pages"],
               "suspicious": len(qrep["suspicious"]), "seconds": round(time.monotonic() - t_file, 1)})
     ctx.log("info", f"{name}: done → {md_path.name}; quality {qrep['level']}, suspicious pages: {len(qrep['suspicious'])}")
-    return {"doc_id": doc_id, "empty": len(qrep["empty"])}, w
+    return {"doc_id": doc_id, "empty": len(qrep["empty"]), "md": str(md_path)}, w
 
 
 def convert_kind(svc) -> TaskKind:
@@ -223,6 +223,7 @@ def convert_kind(svc) -> TaskKind:
             if not todo:                                  # всё уже готово: задача честно показывает 100 %
                 ctx.skip(1, 1)
             empties = 0
+            converted: list[str] = []
             for idx, it in enumerate(todo):
                 await ctx.checkpoint()
                 key = it["path"]
@@ -233,6 +234,7 @@ def convert_kind(svc) -> TaskKind:
                     res, w = await _convert_file(svc, ctx, w, opts, it, stems[key], out_dir, idx, len(todo), portion, use_portions)
                     ctx.save_checkpoint(f"done:{key}")
                     empties += res.get("empty", 0)
+                    converted.append(res["md"])
                 except WorkerError as exc:
                     part = out_dir / f"{stems[key]}.md.part"
                     if part.exists():
@@ -250,6 +252,11 @@ def convert_kind(svc) -> TaskKind:
                         raise TaskAbort(str(exc)) from exc
             if empties:
                 ctx.warn("PAGES_EMPTY", count=empties)
+            if converted and svc.on_converted is not None:
+                try:
+                    svc.on_converted(converted)
+                except Exception as exc:  # noqa: BLE001 — индексация не должна ронять уже готовую конвертацию
+                    ctx.log("warn", f"auto index was not queued: {exc}")
         finally:
             svc.pool.release(svc.keep_warm_s())
 
@@ -258,7 +265,7 @@ def convert_kind(svc) -> TaskKind:
 
 
 def redo_kind(svc) -> TaskKind:
-    """Переделать выбранные страницы с принудительным OCR и подменить в .md только секции этих страниц (п. 6.6 ТЗ)."""
+    """Переделать выбранные страницы с принудительным OCR и подменить в .md только секции этих страниц."""
     async def run(ctx: TaskContext) -> None:
         p = ctx.params
         doc = svc.store.get(int(p["doc_id"]))

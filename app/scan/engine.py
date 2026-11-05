@@ -1,4 +1,4 @@
-"""Задача `search.scan` — полный скан документов моделью Ollama (п. 8.2 ТЗ).
+"""Задача `search.scan` — полный скан документов моделью Ollama.
 
 Порядок: подготовка (файлы, окна, калибровка символ/токен) → просмотр окон (по одному или `parallel` сразу,
 контрольная точка после каждого окна) → проверка цитат → итог (с иерархической свёрткой) → запись результата.
@@ -154,7 +154,7 @@ class LabeledCtx:
 
 class ScanRun:
     def __init__(self, ctx: TaskContext, ollama, db, docling=None, *, llm: str | None = None, label: str | None = None,
-                 key: str | None = None, final: bool = True):
+                 key: str | None = None, final: bool = True, params_override: dict[str, Any] | None = None):
         self.label = label
         self.ctx = LabeledCtx(ctx, label, key or f"{ctx.task_id}:{label}") if label else ctx
         self.ollama = ollama
@@ -172,7 +172,7 @@ class ScanRun:
         self.prompt_tokens = 0
         self.final_seconds = 0.0
         self.sample_n: int | None = None
-        self.params = P.validate_params(p.get("params"))
+        self.params = P.validate_params({**(p.get("params") or {}), **(params_override or {})})
         self.num_ctx = int(self.params["num_ctx"])
         self.prompts = PR.merged(self.so["prompts"])
         self.none_words = answers.parse_none_words(self.so["none_words"])
@@ -349,7 +349,7 @@ class ScanRun:
         ov = max(0, min(ov, win - 1))
         try:
             sel = await select_spans(self.ollama, idx_store, question=self.question, md_paths=ready, embed_model=self.embed_model,
-                                     rag=self.rag, win_chars=win, overlap_chars=ov)
+                                     rag=self.rag, win_chars=win, overlap_chars=ov, llm=self.llm, params=self.params)
         except OllamaDown as exc:
             raise TaskInterrupted("ollama_down", str(exc)) from exc
         except OllamaError as exc:

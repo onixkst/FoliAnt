@@ -1,4 +1,4 @@
-"""Сервис Docling: интерпретатор, воркер, кэш возможностей, история скорости (п. 6 ТЗ)."""
+"""Сервис Docling: интерпретатор, воркер, кэш возможностей, история скорости."""
 from __future__ import annotations
 
 import json
@@ -28,6 +28,7 @@ class DoclingService:
         self.capabilities: dict[str, Any] | None = None
         self.last_check: dict[str, Any] | None = None
         self.ollama: Any = None
+        self.on_converted: Any = None                # вызывается со списком готовых .md после успешной конвертации
         self._python_cache: tuple[str, float, tuple[str | None, str]] | None = None
         self._caps_file = data_dir / "docling_caps.json"
         self._load_caps()
@@ -120,7 +121,7 @@ class DoclingService:
         return await self.pool.acquire(py, self.worker_path(), self.env_extra(), log_cb)
 
     async def run_check(self, log_cb=lambda level, msg: None) -> dict[str, Any]:
-        """Чек-лист установки (п. 6.1). Запускает воркер выбранным интерпретатором (первый запуск — до минуты)."""
+        """Чек-лист установки. Запускает воркер выбранным интерпретатором (первый запуск — до минуты)."""
         w = await self.acquire(log_cb)
         try:
             ev = await w.check(self.artifacts_path())
@@ -141,7 +142,7 @@ class DoclingService:
         return {"items": ev.get("items", []), "capabilities": caps}
 
     async def run_trial(self, log_cb=lambda level, msg: None) -> dict[str, Any]:
-        """Пробная инициализация (п. 6.1): создать конвертер и загрузить модели в офлайн-режиме."""
+        """Пробная инициализация: создать конвертер и загрузить модели в офлайн-режиме."""
         w = await self.acquire(log_cb)
         try:
             await w.init(self.pipeline_options())

@@ -13,7 +13,7 @@ from .config import DEFAULT_IDLE_EXIT_S, AppConfig
 from .desktop import run_webview
 from .window import WindowControl
 
-log = logging.getLogger("doclens.launcher")
+log = logging.getLogger("foliant.launcher")
 MODES = ("auto", "pywebview", "app", "browser")
 QUICK_EXIT_S = 3.0   # если `--app`-процесс завершился быстрее, он передал окно другому экземпляру
 
@@ -47,7 +47,7 @@ def open_window(url: str, cfg: AppConfig, requested: str = "auto", *,
                 continue
             cfg.window_mode = "pywebview"
             if run_pywebview(url, APP_NAME, cfg.data_dir / "webview", debug=cfg.dev, control=control,
-                             on_quit=on_quit, close_action=close_action):
+                             on_quit=on_quit, close_action=close_action, icon=cfg.icon_path):
                 return "pywebview"
             cfg.window_mode = "none"
         elif mode == "app":

@@ -1,5 +1,5 @@
 // Зона перетаскивания.
-// pywebview: путь файла виден только Python (событие drop на документе) → он вызывает window.__doclensDrop(paths).
+// pywebview: путь файла виден только Python (событие drop на документе) → он вызывает window.__foliantDrop(paths).
 // Edge --app / браузер: путей нет в принципе → понятная подсказка и кнопка выбора.
 import { html, useState, useRef, useEffect } from '../lib.js';
 import { t } from '../i18n.js';
@@ -9,8 +9,8 @@ import { pickPaths, nativeAvailable, pickNative } from './filepicker.js';
 const WAIT_PATHS_MS = 2500;
 let pending = null;   // зона, на которую только что бросили файлы: { onPaths, fail, at, timer }
 
-if (!window.__doclensDrop) {
-  window.__doclensDrop = (paths) => {
+if (!window.__foliantDrop) {
+  window.__foliantDrop = (paths) => {
     const p = pending;
     pending = null;
     if (!p || Date.now() - p.at > 8000) return;

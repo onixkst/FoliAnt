@@ -1,4 +1,4 @@
-"""M3: API раздела «Поиск» — сводка перед запуском, проверки запуска, источники для просмотрщика PDF."""
+"""API раздела «Поиск» — сводка перед запуском, проверки запуска, источники для просмотрщика PDF."""
 from __future__ import annotations
 
 import shutil
@@ -204,3 +204,29 @@ def test_scan_start_closes_an_idle_docling_worker(sc):
     svc.docling.pool.worker = W()
     run(sc)
     assert W.closed and svc.docling.pool.worker is None
+
+
+def test_open_source_in_system_program_only_for_registered_documents(sc, tmp_path, monkeypatch):
+    md, pdf, doc_id = register_pdf(sc, tmp_path)
+    opened = []
+    monkeypatch.setattr("app.api.search_api.platform_win.open_in_system", lambda p: opened.append(p) or True)
+    r = sc.post(f"/api/viewer/open/{doc_id}")
+    assert r.status_code == 200 and [str(o) for o in opened] == [str(pdf)]
+    assert sc.post("/api/viewer/open/9999").status_code == 404
+    monkeypatch.setattr("app.api.search_api.platform_win.open_in_system", lambda p: False)
+    assert sc.post(f"/api/viewer/open/{doc_id}").status_code == 500
+
+
+def test_user_can_mark_a_flagged_quote_as_correct_and_stats_are_collected_per_model(sc):
+    from app.scan.store import ScanStore
+    db = sc.app_.state.svc.db
+    db.execute("INSERT INTO findings(task_id, doc_idx, idx, doc, md_path, text, q_bad, model) VALUES('t1',0,0,'a.md','/a.md','x',1,'m1')")
+    db.execute("INSERT INTO findings(task_id, doc_idx, idx, doc, md_path, text, q_bad, model) VALUES('t1',0,1,'a.md','/a.md','y',2,'m1')")
+    ids = [r["id"] for r in db.query("SELECT id FROM findings ORDER BY id")]
+    r = sc.post(f"/api/search/findings/{ids[0]}/quote-ok", json={"ok": True})
+    assert r.status_code == 200 and r.json()["finding"]["user_ok"] is True
+    assert sc.get("/api/search/quote-stats").json()["models"] == [{"model": "m1", "flagged": 2, "false_flags": 1, "false_pct": 50}]
+    assert "user_ok" not in sc.post(f"/api/search/findings/{ids[0]}/quote-ok", json={"ok": False}).json()["finding"]
+    assert sc.get("/api/search/quote-stats").json()["models"][0]["false_flags"] == 0
+    assert sc.post("/api/search/findings/99999/quote-ok", json={}).status_code == 404
+    assert ScanStore(db).findings("t1")[1].get("user_ok") is None

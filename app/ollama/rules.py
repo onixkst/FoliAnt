@@ -1,4 +1,4 @@
-"""Правила предупреждений о запуске модели (каталог п. 11 ТЗ). Чистые функции: данные приходят параметрами."""
+"""Правила предупреждений о запуске модели. Чистые функции: данные приходят параметрами."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -8,7 +8,7 @@ from ..core.warnings import make, sort_warnings
 from .models import ModelInfo
 from .vram import VramEstimate, compare_with_fact
 
-CHARS_PER_TOKEN_DEFAULT = 3.0       # консервативно для смеси русского и английского; калибруется в M3
+CHARS_PER_TOKEN_DEFAULT = 3.0       # консервативно для смеси русского и английского
 PROMPT_OVERHEAD_TOKENS = 250        # системный промпт + шаблон пользовательского промпта (оценка)
 
 

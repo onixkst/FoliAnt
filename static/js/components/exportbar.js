@@ -1,4 +1,4 @@
-// Экспорт результата (п. 10 ТЗ): Markdown и Excel в папку экспорта, копирование Markdown в буфер, открыть папку.
+// Экспорт результата: Markdown и Excel в папку экспорта, копирование Markdown в буфер, открыть папку.
 import { html, useState } from '../lib.js';
 import { t } from '../i18n.js';
 import { get, post } from '../api.js';

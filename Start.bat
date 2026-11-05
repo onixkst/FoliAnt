@@ -1,6 +1,6 @@
 @echo off
 setlocal
-rem DocLens launcher (no admin rights needed). Arguments go to start.py, e.g.: Start.bat --demo
+rem FoliAnt launcher (no admin rights needed). Arguments go to start.py, e.g.: Start.bat --demo
 rem By default the app starts WITHOUT a console window (pythonw), so it cannot be closed by accident.
 rem   Start.bat --console   run with a visible console (for troubleshooting)
 rem   Start.bat --quit      stop the running app
@@ -10,12 +10,12 @@ set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
 chcp 65001 >nul
 
-rem --- find Python (portable build first) ---
+rem --- find Python: the venv next to the program first (created by Install.bat / Setup.bat), then a system Python ---
 set "PY="
 set "PYW="
-if exist "python\python.exe" (
-  set "PY="%~dp0python\python.exe""
-  if exist "python\pythonw.exe" set "PYW="%~dp0python\pythonw.exe""
+if exist ".venv\Scripts\python.exe" (
+  set "PY="%~dp0.venv\Scripts\python.exe""
+  if exist ".venv\Scripts\pythonw.exe" set "PYW="%~dp0.venv\Scripts\pythonw.exe""
 )
 if not defined PY (
   where py >nul 2>nul && set "PY=py -3"
@@ -26,7 +26,7 @@ if not defined PY (
   where pythonw >nul 2>nul && set "PYW=pythonw"
 )
 if not defined PY (
-  echo [DocLens] Python not found. Install Python 3.11+ or use the portable build.
+  echo [FoliAnt] Python not found. Run Setup.bat to create the .venv, or install the program with Install.bat from the setup package.
   pause
   exit /b 1
 )
@@ -46,7 +46,7 @@ if "%VISIBLE%"=="1" (
   set "RC=%ERRORLEVEL%"
   if not "%RC%"=="0" (
     echo.
-    echo [DocLens] Exit code %RC%. Details: data\logs\start.log
+    echo [FoliAnt] Exit code %RC%. Details: data\logs\start.log
     pause
   )
   exit /b %RC%

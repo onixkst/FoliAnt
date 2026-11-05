@@ -1,4 +1,4 @@
-/* DocLens — минималистичный стиль на CSS-переменных. Системные шрифты, никаких внешних ресурсов. */
+/* FoliAnt — минималистичный стиль на CSS-переменных. Системные шрифты, никаких внешних ресурсов. */
 :root {
   --bg: #f4f6f8; --surface: #ffffff; --surface-2: #eef1f4; --border: #d9dee4; --text: #1a1f25; --muted: #566170;
   --accent: #1f5fa8; --accent-hover: #194f8c; --accent-contrast: #ffffff; --accent-soft: #e3eefa;
@@ -33,7 +33,7 @@ a { color: var(--accent); } code, pre, .mono { font-family: var(--mono); }
 .sidebar { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 14px 10px; gap: 8px; overflow: hidden; }
 .sidebar.collapsed { width: 64px; } .app:has(.sidebar.collapsed) { grid-template-columns: 64px 1fr; }
 .brand { display: flex; align-items: center; gap: 8px; padding: 4px 8px 12px; font-weight: 700; font-size: 1.1em; }
-.logo { color: var(--accent); font-size: 1.3em; }
+.logo { width: 28px; height: 28px; flex: none; }
 .sidebar.collapsed .brand-name, .sidebar.collapsed .nav-label, .sidebar.collapsed .demo-badge { display: none; }
 .demo-badge { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; font-size: .7em; padding: 1px 8px; letter-spacing: .06em; }
 .sidebar nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -209,7 +209,7 @@ a { color: var(--accent); } code, pre, .mono { font-family: var(--mono); }
 .mono-box.tall { height: 360px; } .pages-table td, .pages-table th { padding: 4px 10px; } .run-bar .row { margin-top: 6px; }
 @media (max-width: 1250px) { .opt-row, .path-row { grid-template-columns: 1fr; } }
 
-/* --- раздел «Поиск» и результаты (M3) --- */
+/* --- раздел «Поиск» и результаты --- */
 .label { display: block; margin-bottom: 6px; font-weight: 600; }
 textarea.question { width: 100%; font-family: var(--font); resize: vertical; min-height: 4.5em; }
 .dot.warn { background: var(--warn); }
@@ -247,8 +247,12 @@ textarea.question { width: 100%; font-family: var(--font); resize: vertical; min
 .textLayer .markedContent { display: contents; }
 .textLayer ::selection { background: rgba(0, 90, 220, .3); }
 mark.pdf-hit { background: rgba(255, 214, 0, .55); color: transparent; border-radius: 2px; padding: 0; }
+mark.pdf-term { background: rgba(80, 170, 255, .38); color: transparent; border-radius: 2px; padding: 0; }
+mark.pdf-current { outline: 2px solid #e8590c; outline-offset: 1px; }
+.pdf-dark .pdf-canvas { filter: invert(1) hue-rotate(180deg); } .pdf-dark .pdf-page-wrap { background: #111; }
+.pdf-viewer:focus { outline: none; }
 .md-viewer .pdf-scroll { background: var(--surface); } .md-text { margin: 0 0 14px; white-space: pre-wrap; word-break: break-word; font: .92em/1.5 var(--mono); }
-.md-text mark.pdf-hit { color: inherit; }
+.md-text mark.pdf-hit, .md-text mark.pdf-term { color: inherit; }
 
 .final-head { display: flex; gap: 8px; align-items: center; } .final-head h2 { margin: 0; }
 .final-text { white-space: pre-wrap; word-break: break-word; margin-top: 8px; line-height: 1.55; }
@@ -271,7 +275,7 @@ mark.pdf-hit { background: rgba(255, 214, 0, .55); color: transparent; border-ra
 .params-grid.cols2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; } .quick-sum { margin: 8px 0 0; min-height: 1.4em; }
 @media (max-width: 1250px) { .params-grid.cols2 { grid-template-columns: 1fr; } }
 
-/* --- индекс, RAG, гибрид (M4) --- */
+/* --- индекс, RAG, гибрид --- */
 .index-line { padding: 8px 12px; border-radius: 6px; background: var(--ok-soft); color: var(--ok); } .index-line.stale { background: var(--warn-soft); color: var(--warn); }
 .index-line .muted { color: inherit; opacity: .85; }
 .hybrid-preview { margin-top: 8px; } .preview-result { margin: 8px 0 4px; } .hybrid-note { display: flex; gap: 8px; align-items: center; }
@@ -279,7 +283,7 @@ mark.pdf-hit { background: rgba(255, 214, 0, .55); color: transparent; border-ra
 .cap.src-emb { background: var(--accent-soft); color: var(--accent); } .cap.src-fts { background: var(--ok-soft); color: var(--ok); }
 .cap.src-both { background: var(--accent-soft); color: var(--ok); font-weight: 600; } .cap.src-neighbor { color: var(--muted); }
 
-/* --- сравнение моделей (M5) --- */
+/* --- сравнение моделей --- */
 .cmp-metrics td:not(:first-child), .cmp-metrics th:not(:first-child) { width: 34%; font-variant-numeric: tabular-nums; }
 .cmp-bar { display: flex; height: 16px; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); background: var(--surface-2); }
 .cmp-bar span { display: block; height: 100%; width: var(--w, 0); }
@@ -290,14 +294,26 @@ mark.pdf-hit { background: rgba(255, 214, 0, .55); color: transparent; border-ra
 .cmp-window { border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; background: var(--surface); }
 .cmp-window.cls-only_a { border-left: 4px solid var(--accent); } .cmp-window.cls-only_b { border-left: 4px solid #b565d9; }
 .cmp-window.cls-both { border-left: 4px solid var(--ok); } .cmp-window.cls-error { border-left: 4px solid var(--err); }
-.cmp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .cmp-cols h4 { margin: 0 0 4px; }
+.cmp-cols { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 14px; } .cmp-cols h4 { margin: 0 0 4px; }
 .cap.cmp-cls-both { background: var(--ok-soft); color: var(--ok); } .cap.cmp-cls-only_a { background: var(--accent-soft); color: var(--accent); }
 .cap.cmp-cls-only_b { background: #efe0f7; color: #8a3fb0; } .cap.cmp-cls-error { background: var(--err-soft); color: var(--err); }
 .chip.active { border-color: var(--accent); color: var(--accent); } .chips input[type=radio] { margin: 0; }
 .side-badge { background: var(--accent-soft); color: var(--accent); font-weight: 600; } .cmp-sum { margin: 6px 0 0; }
 @media (max-width: 1300px) { .cmp-finals, .cmp-cols { grid-template-columns: 1fr; } }
+.overrides { gap: 10px; margin: 4px 0 8px; } .overrides .input.small { width: 8em; } .extra-side { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 4px; }
 
-/* --- история, экспорт, шаблоны, профили (M6) --- */
+/* --- история, экспорт, шаблоны, профили --- */
+.batch-status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.quote-ok-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.palette { width: min(560px, 92vw); } .palette-backdrop { align-items: start; padding-top: 14vh; } .palette-input { margin: 10px; font-size: 1.05em; }
+.palette-list { list-style: none; margin: 0; padding: 0 6px 8px; max-height: 50vh; overflow: auto; }
+.palette-item { font: inherit; width: 100%; display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+.palette-item.active { background: var(--accent-soft); color: var(--accent); }
+.kbd-btn { min-width: 9em; font-family: var(--mono); } .kbd-btn.capturing { border-color: var(--accent); color: var(--accent); }
+.rundiff { width: min(1100px, 96vw); } .rundiff-body { padding: 12px 16px; overflow: auto; display: grid; gap: 10px; }
+.rundiff-heads, .rundiff-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .rundiff-counts { margin: 0; font-weight: 600; }
+.rd-text { white-space: pre-wrap; max-width: 34em; vertical-align: top; } .badge.rd-both { background: var(--accent-soft); color: var(--accent); }
+.badge.rd-only_a, .badge.rd-only_b { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
 .menu-wrap { position: relative; } .menu { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 220px; margin-top: 4px; display: grid; background: var(--surface);
   border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; }
 .menu button { font: inherit; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; } .menu button:hover { background: var(--surface-2); }

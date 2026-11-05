@@ -1,4 +1,4 @@
-"""M2: HTTP API раздела Docling, переделка страниц, привязка исходников, оценка времени."""
+"""HTTP API раздела Docling, переделка страниц, привязка исходников, оценка времени."""
 from __future__ import annotations
 
 import json

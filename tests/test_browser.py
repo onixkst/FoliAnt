@@ -26,49 +26,49 @@ def _node_env():
     return node, env
 
 
-def test_e2e_m0_scenario(tmp_path):
+def test_e2e_core_scenario(tmp_path):
     node, env = _node_env()
     cfg = AppConfig(data_dir=tmp_path / "demo", demo=True)
     srv = ServerThread(cfg)
     srv.start()
     try:
-        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_m0.js"), srv.url, str(DATA / "md")],
+        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_core.js"), srv.url, str(DATA / "md")],
                            env=env, capture_output=True, text=True, timeout=180)
-        assert r.returncode == 0 and "E2E M0 OK" in r.stdout, r.stdout + r.stderr
+        assert r.returncode == 0 and "E2E core OK" in r.stdout, r.stdout + r.stderr
         srv.join(10)
         assert not srv.alive                      # «Закрыть программу полностью» остановил сервер
     finally:
         srv.stop()
 
 
-def test_e2e_m1_models_page(tmp_path):
+def test_e2e_models_models_page(tmp_path):
     node, env = _node_env()
     cfg = AppConfig(data_dir=tmp_path / "demo", demo=True)
     srv = ServerThread(cfg)
     srv.start()
     try:
         fake = srv.app.state.svc.demo.ollama_url
-        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_m1.js"), srv.url, fake],
+        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_models.js"), srv.url, fake],
                            env=env, capture_output=True, text=True, timeout=180)
-        assert r.returncode == 0 and "E2E M1 OK" in r.stdout, r.stdout + r.stderr
+        assert r.returncode == 0 and "E2E models OK" in r.stdout, r.stdout + r.stderr
     finally:
         srv.stop()
 
 
-def test_e2e_m2_docling_page(tmp_path):
+def test_e2e_docling_docling_page(tmp_path):
     node, env = _node_env()
     cfg = AppConfig(data_dir=tmp_path / "demo", demo=True)
     srv = ServerThread(cfg)
     srv.start()
     try:
-        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_m2.js"), srv.url, str(DATA / "pdf")],
+        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_docling.js"), srv.url, str(DATA / "pdf")],
                            env=env, capture_output=True, text=True, timeout=240)
-        assert r.returncode == 0 and "E2E M2 OK" in r.stdout, r.stdout + r.stderr
+        assert r.returncode == 0 and "E2E docling OK" in r.stdout, r.stdout + r.stderr
     finally:
         srv.stop()
 
 
-def test_e2e_m3_search_and_viewer(tmp_path):
+def test_e2e_scan_search_and_viewer(tmp_path):
     import shutil
 
     from app.docling.docs import DocStore
@@ -90,14 +90,14 @@ def test_e2e_m3_search_and_viewer(tmp_path):
                          pages=pages, paginated=name != "no_markers", settings={}, quality={})
         shots = tmp_path / "shots"
         shots.mkdir()
-        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_m3.js"), srv.url, str(shots)],
+        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_scan.js"), srv.url, str(shots)],
                            env=env, capture_output=True, text=True, timeout=240)
-        keep = os.environ.get("DOCLENS_SHOTS")
+        keep = os.environ.get("FOLIANT_SHOTS")
         if keep:
             os.makedirs(keep, exist_ok=True)
             for f in shots.glob("*.png"):
                 shutil.copy(f, keep)
-        assert r.returncode == 0 and "E2E M3 OK" in r.stdout, r.stdout + r.stderr
+        assert r.returncode == 0 and "E2E scan OK" in r.stdout, r.stdout + r.stderr
     finally:
         srv.stop()
 
@@ -110,7 +110,7 @@ def test_textmatch_pure_logic_in_node():
     assert r.returncode == 0 and "TEXTMATCH OK" in r.stdout, r.stdout + r.stderr
 
 
-def test_e2e_m4_index_rag_hybrid_words(tmp_path):
+def test_e2e_rag_index_rag_hybrid_words(tmp_path):
     import shutil
 
     from app.docling.docs import DocStore
@@ -132,19 +132,19 @@ def test_e2e_m4_index_rag_hybrid_words(tmp_path):
                          pages=pages, paginated=name != "no_markers", settings={}, quality={})
         shots = tmp_path / "shots"
         shots.mkdir()
-        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_m4.js"), srv.url, str(shots)],
+        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_rag.js"), srv.url, str(shots)],
                            env=env, capture_output=True, text=True, timeout=300)
-        keep = os.environ.get("DOCLENS_SHOTS")
+        keep = os.environ.get("FOLIANT_SHOTS")
         if keep:
             os.makedirs(keep, exist_ok=True)
             for f in shots.glob("*.png"):
                 shutil.copy(f, keep)
-        assert r.returncode == 0 and "E2E M4 OK" in r.stdout, r.stdout + r.stderr
+        assert r.returncode == 0 and "E2E rag OK" in r.stdout, r.stdout + r.stderr
     finally:
         srv.stop()
 
 
-def test_e2e_m5_compare_models(tmp_path):
+def test_e2e_compare_compare_models(tmp_path):
     import shutil
 
     from app.docling.docs import DocStore
@@ -166,19 +166,19 @@ def test_e2e_m5_compare_models(tmp_path):
                          pages=pages, paginated=name != "no_markers", settings={}, quality={})
         shots = tmp_path / "shots"
         shots.mkdir()
-        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_m5.js"), srv.url, str(shots)],
+        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_compare.js"), srv.url, str(shots)],
                            env=env, capture_output=True, text=True, timeout=300)
-        keep = os.environ.get("DOCLENS_SHOTS")
+        keep = os.environ.get("FOLIANT_SHOTS")
         if keep:
             os.makedirs(keep, exist_ok=True)
             for f in shots.glob("*.png"):
                 shutil.copy(f, keep)
-        assert r.returncode == 0 and "E2E M5 OK" in r.stdout, r.stdout + r.stderr
+        assert r.returncode == 0 and "E2E compare OK" in r.stdout, r.stdout + r.stderr
     finally:
         srv.stop()
 
 
-def test_e2e_m6_history_export_profiles(tmp_path):
+def test_e2e_history_history_export_profiles(tmp_path):
     import shutil
 
     from app.docling.docs import DocStore
@@ -200,13 +200,13 @@ def test_e2e_m6_history_export_profiles(tmp_path):
                          pages=pages, paginated=name != "no_markers", settings={}, quality={})
         shots = tmp_path / "shots"
         shots.mkdir()
-        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_m6.js"), srv.url, str(shots)],
+        r = subprocess.run([node, str(ROOT / "tests" / "browser" / "e2e_history.js"), srv.url, str(shots)],
                            env=env, capture_output=True, text=True, timeout=300)
-        keep = os.environ.get("DOCLENS_SHOTS")
+        keep = os.environ.get("FOLIANT_SHOTS")
         if keep:
             os.makedirs(keep, exist_ok=True)
             for f in shots.glob("*.png"):
                 shutil.copy(f, keep)
-        assert r.returncode == 0 and "E2E M6 OK" in r.stdout, r.stdout + r.stderr
+        assert r.returncode == 0 and "E2E history OK" in r.stdout, r.stdout + r.stderr
     finally:
         srv.stop()

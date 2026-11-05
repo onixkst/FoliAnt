@@ -1,4 +1,4 @@
-"""Хранение результатов полного скана в SQLite: план окон, статус окон, находки, итог (таблицы миграции M3)."""
+"""Хранение результатов полного скана в SQLite: план окон, статус окон, находки, итог."""
 from __future__ import annotations
 
 import time
@@ -83,6 +83,30 @@ class ScanStore:
         rows = self.db.query("SELECT * FROM findings WHERE task_id=? ORDER BY doc_idx, idx, sub LIMIT ? OFFSET ?",
                              (task_id, limit, offset))
         return [self._finding(r) for r in rows]
+
+    def set_user_ok(self, finding_id: int, ok: bool) -> dict[str, Any] | None:
+        """Пометка пользователя «цитата верна» (ложное ✖): хранится в `extra_json` находки."""
+        row = self.db.query_one("SELECT * FROM findings WHERE id=?", (finding_id,))
+        if row is None:
+            return None
+        extra = loads(row["extra_json"], {})
+        if ok:
+            extra["user_ok"] = True
+        else:
+            extra.pop("user_ok", None)
+        self.db.execute("UPDATE findings SET extra_json=? WHERE id=?", (dumps(extra), finding_id))
+        return self._finding(self.db.query_one("SELECT * FROM findings WHERE id=?", (finding_id,)))
+
+    def quote_stats(self) -> list[dict[str, Any]]:
+        """По моделям: сколько находок получили ✖ и у скольких из них пользователь отметил «цитата верна» (ложные ✖)."""
+        out: dict[str, dict[str, Any]] = {}
+        for r in self.db.query("SELECT model, extra_json FROM findings WHERE q_bad > 0"):
+            m = out.setdefault(r["model"] or "", {"model": r["model"] or "", "flagged": 0, "false_flags": 0})
+            m["flagged"] += 1
+            m["false_flags"] += 1 if loads(r["extra_json"], {}).get("user_ok") else 0
+        for m in out.values():
+            m["false_pct"] = round(100 * m["false_flags"] / m["flagged"])
+        return sorted(out.values(), key=lambda m: -m["flagged"])
 
     def has_findings(self, task_id: str, doc_idx: int) -> bool:
         return self.db.query_one("SELECT 1 AS x FROM findings WHERE task_id=? AND doc_idx=? LIMIT 1", (task_id, doc_idx)) is not None

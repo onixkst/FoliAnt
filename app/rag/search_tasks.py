@@ -10,6 +10,7 @@ from ..ollama.client import ModelMissing, OllamaDown, OllamaError
 from ..scan import citations, final as FIN, options as SO, prompts as PR
 from ..scan.engine import ScanError, expand_targets
 from ..scan.store import ScanStore
+from . import boost
 from . import options as RO
 from .hybrid import embed_question
 from .retrieve import Hit, retrieve
@@ -125,15 +126,28 @@ def rag_kind(ollama, db) -> TaskKind:
             raise ScanError("index is not built for the selected documents")
         ctx.set_total(2 if use_llm else 1, unit="items")
         qp, _ = RO.prefixes(rag, model)
+        boost_llm = llm
         try:
-            qvec = await embed_question(ollama.client, model, p["question"], qp)
+            query_text = p["question"]
+            if rag["hyde"] and boost_llm:
+                hyp = await boost.hypothetical_answer(ollama, boost_llm, p["question"], params)
+                ctx.log("info", f"HyDE: {'hypothetical answer added to the query' if hyp else 'no answer, searching by the question only'}")
+                query_text = f"{p['question']}\n{hyp}" if hyp else query_text
+            qvec = await embed_question(ollama.client, model, query_text, qp)
         except OllamaDown as exc:
             raise TaskInterrupted("ollama_down", str(exc)) from exc
         except OllamaError as exc:
             raise ScanError(f"embedding failed: {exc}") from exc
+        pool = max(rag["top_k"], rag["rerank_pool"]) if rag["rerank"] and (rag["rerank_model"] or boost_llm) else rag["top_k"]
         hits, q = await asyncio.to_thread(
-            retrieve, store, doc_ids=ids, question=p["question"], qvec=qvec, model=model, top_k=rag["top_k"], threshold=rag["threshold"],
+            retrieve, store, doc_ids=ids, question=p["question"], qvec=qvec, model=model, top_k=pool, threshold=rag["threshold"],
             use_fts=rag["use_fts"], fts_weight=rag["fts_weight"], fts_mode="any", neighbors=rag["neighbors"])
+        if rag["rerank"] and len(hits) > 1 and (rag["rerank_model"] or boost_llm):
+            try:
+                hits, ok = await boost.rerank(ollama, rag["rerank_model"] or boost_llm, p["question"], hits, rag["top_k"], params)
+            except OllamaDown as exc:
+                raise TaskInterrupted("ollama_down", str(exc)) from exc
+            ctx.log("info", "rerank: " + ("chunks reordered by the model" if ok else "model answer was unusable, original order kept"))
         ctx.advance(1, label="retrieve")
         ctx.counter("found", len(hits))
         final_text, final_info = "", {"mode": "rag", "terms": q.terms}

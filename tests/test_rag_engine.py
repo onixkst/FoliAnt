@@ -1,4 +1,4 @@
-"""M4: индекс, RAG, гибрид и «точные слова» на заглушке Ollama."""
+"""Индекс, RAG, гибрид и «точные слова» на заглушке Ollama."""
 from __future__ import annotations
 
 import time
@@ -342,3 +342,78 @@ def test_modes_are_validated_and_remembered(rg):
     vals = rg.get("/api/settings").json()["values"]
     assert vals["search.mode"] == "words" and vals["rag.options"]["chunk_size"] == 400
     assert rg.get("/api/search/options").json()["rag"]["defaults"]["top_k"] == 8
+
+
+# ---------------------------------- сравнение режимов: что пропустил бы гибрид -----------------------------------
+def test_hybrid_recall_counts_scan_findings_that_the_hybrid_selection_would_miss(rg):
+    from app.api.search_api import hybrid_recall_report
+    tid, v = run(rg)
+    assert v["state"] == "done" and result(rg, tid)["findings"]
+    assert rg.post(f"/api/search/{tid}/hybrid-recall").status_code == 409            # индекс ещё не построен
+    build_index(rg)
+    rep = rg.post(f"/api/search/{tid}/hybrid-recall").json()
+    assert rep["found_windows"] > 0 and rep["covered"] + len(rep["missed"]) == rep["found_windows"]
+    assert 0 <= rep["recall_pct"] <= 100 and rep["selected"] > 0 and rep["possible"] >= rep["selected"] and rep["indexed_docs"] == 3
+    # чистая часть: центр окна внутри выбранного места → найдено, иначе пропущено
+    finds = [{"doc_idx": 0, "idx": 0, "doc": "a.md", "md_path": "/a.md", "where": "стр. 1", "text": "x"},
+             {"doc_idx": 0, "idx": 1, "doc": "a.md", "md_path": "/a.md", "where": "стр. 2", "text": "y"}]
+    wins = {(0, 0): {"start": 0, "end": 100}, (0, 1): {"start": 1000, "end": 1100}}
+    out = hybrid_recall_report(finds, wins, {0: {"md_path": "/a.md"}}, {"/a.md": [(0, 200, 0.9)]})
+    assert out["found_windows"] == 2 and out["covered"] == 1 and out["recall_pct"] == 50 and out["missed"][0]["where"] == "стр. 2"
+    assert hybrid_recall_report([], {}, {}, {})["recall_pct"] is None
+
+
+def test_hybrid_recall_rejects_non_scan_runs_and_missing_embedding_model(rg):
+    build_index(rg, "words")
+    tid, _ = search(rg, "words")
+    assert rg.post(f"/api/search/{tid}/hybrid-recall").status_code == 422
+    rg.put("/api/settings", json={"values": {"models.embed": ""}})
+    stid, _ = run(rg)
+    assert rg.post(f"/api/search/{stid}/hybrid-recall").status_code == 422
+
+
+# ---------------------------------- HyDE и переранжирование в задачах поиска ------------------------------------
+def test_rag_with_hyde_and_rerank_calls_the_model_before_answering(rg, monkeypatch):
+    build_index(rg)
+    calls = []
+    orig = OllamaClient.chat
+
+    async def chat(self, model, messages, **kw):
+        sys_prompt = messages[0]["content"]
+        calls.append(sys_prompt[:20])
+        if "JSON-списком" in sys_prompt:                                   # запрос переоценки
+            n = messages[1]["content"].count("\n[") + 1
+            from app.ollama.client import ChatResult
+            return ChatResult(str(list(range(n, 0, -1))))                 # первый чанк лучше всех
+        return await orig(self, model, messages, **kw)
+    monkeypatch.setattr(OllamaClient, "chat", chat)
+    tid, v = search(rg, "rag", rag={"hyde": True, "rerank": True, "rerank_pool": 12, "top_k": 4})
+    assert v["state"] == "done", v
+    assert any(c.startswith("Ты помогаешь искать") for c in calls) and any(c.startswith("Ты оцениваешь") for c in calls)
+    assert 0 < len(result(rg, tid)["findings"]) <= 4
+
+
+def test_hybrid_selection_applies_hyde_and_rerank_only_when_enabled(rg, monkeypatch):
+    build_index(rg)
+    seen = []
+    orig = OllamaClient.chat
+
+    async def chat(self, model, messages, **kw):
+        seen.append(messages[0]["content"][:20])
+        return await orig(self, model, messages, **kw)
+    monkeypatch.setattr(OllamaClient, "chat", chat)
+    search(rg, "hybrid")
+    plain = [c for c in seen if c.startswith(("Ты помогаешь", "Ты оцениваешь"))]
+    assert plain == []
+    seen.clear()
+    search(rg, "hybrid", rag={"hyde": True, "rerank": True})
+    assert any(c.startswith("Ты помогаешь") for c in seen) and any(c.startswith("Ты оцениваешь") for c in seen)
+
+
+def test_rag_options_validate_the_new_keys():
+    from app.rag import options as RO
+    d = RO.validate({"hyde": True, "rerank": True, "rerank_pool": 30, "rerank_model": " qwen3:8b "})
+    assert d["hyde"] and d["rerank"] and d["rerank_pool"] == 30 and d["rerank_model"] == "qwen3:8b"
+    for bad in ({"hyde": "yes"}, {"rerank_pool": 2}, {"rerank_pool": 500}):
+        with pytest.raises(RO.RagOptionError):
+            RO.validate(bad)
