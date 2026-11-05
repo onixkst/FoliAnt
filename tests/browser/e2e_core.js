@@ -1,5 +1,5 @@
-// Сквозная проверка критерия M0 в headless-браузере: пауза/продолжение/отмена, ETA, язык и тема, режимы карточки,
-// выбор файлов. Запуск: node tests/browser/e2e_m0.js "<url с токеном>" "<папка с tests/data/md>"
+// Сквозная проверка в headless-браузере: пауза/продолжение/отмена, ETA, язык и тема, режимы карточки,
+// выбор файлов. Запуск: node tests/browser/e2e_core.js "<url с токеном>" "<папка с tests/data/md>"
 const { chromium } = require('playwright');
 
 const fail = (msg) => { console.error('FAIL: ' + msg); process.exitCode = 1; };
@@ -81,12 +81,12 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.waitForFunction(() => /pywebview/.test(document.querySelector('.dropzone [role=status]')?.textContent || ''));
     await page.evaluate(() => { window.pywebview = { api: {} }; });   // «мы внутри pywebview»
     await dropFile();
-    await page.evaluate(() => window.__doclensDrop(['D:\\Документы\\a.pdf']));
+    await page.evaluate(() => window.__foliantDrop(['D:\\Документы\\a.pdf']));
     await page.waitForFunction(() => [...document.querySelectorAll('.picked li')].some((li) => li.textContent === 'D:\\Документы\\a.pdf'));
     await dropFile();                                                  // Python путей не прислал → подсказка
     await page.waitForSelector('.dropzone [role=status]', { timeout: 6000 });
     await dropFile();
-    await page.evaluate(() => window.__doclensDrop([]));
+    await page.evaluate(() => window.__foliantDrop([]));
     await page.waitForFunction(() => /Выбрать/.test(document.querySelector('.dropzone [role=status]')?.textContent || ''));
     await page.evaluate(() => { delete window.pywebview; });
 
@@ -118,7 +118,7 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.keyboard.press('Escape');
     await page.waitForSelector('.exit-dialog', { state: 'detached' });
     // × окна pywebview: Python просит показать диалог событием
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('doclens-exit-request')));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('foliant-exit-request')));
     await page.waitForSelector('.exit-dialog');
     // внутри pywebview выбор уходит в его API, а не в HTTP
     await page.evaluate(() => { window.__exit = null; window.pywebview = { api: { exit: async (a) => { window.__exit = a; } } }; });
@@ -152,5 +152,5 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
   await browser.close();
   const uniq = [...new Set(problems)];
   if (uniq.length) fail('консоль браузера: ' + uniq.join(' | '));
-  if (!process.exitCode) console.log('E2E M0 OK');
+  if (!process.exitCode) console.log('E2E core OK');
 })();

@@ -1,4 +1,4 @@
-"""M2: менеджер воркера и задачи конвертации на заглушке воркера (протокол приложения E)."""
+"""Менеджер воркера и задачи конвертации на заглушке воркера (протокол приложения E)."""
 from __future__ import annotations
 
 import asyncio
@@ -54,7 +54,7 @@ async def test_worker_manager_roundtrip(monkeypatch):
 
 
 async def test_worker_runs_in_neutral_cwd_not_in_program_folder(monkeypatch):
-    """Забытый воркер не должен держать папку DocLens занятой: его рабочая папка — системная временная."""
+    """Забытый воркер не должен держать папку FoliAnt занятой: его рабочая папка — системная временная."""
     import tempfile
 
     import psutil

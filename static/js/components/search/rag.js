@@ -1,4 +1,4 @@
-// Индекс и параметры режимов RAG / «Гибрид» / «Точные слова» (п. 8.3–8.5 ТЗ).
+// Индекс и параметры режимов RAG / «Гибрид» / «Точные слова».
 import { html, useState } from '../../lib.js';
 import { t, tn, has } from '../../i18n.js';
 import { HelpButton, Switch, Segmented } from '../common.js';

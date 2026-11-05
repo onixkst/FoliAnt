@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Воркер Docling: сервер команд по stdin/stdout (JSON-lines), приложение E ТЗ.
+"""Воркер Docling: сервер команд по stdin/stdout (JSON-lines).
 
-Запускается интерпретатором из окружения Docling (путь задаётся в настройках DocLens); Docling и torch в процесс
-сервера DocLens не импортируются. Протокол: команда → событие(я).
+Запускается интерпретатором из окружения Docling (путь задаётся в настройках FoliAnt); Docling и torch в процесс
+сервера FoliAnt не импортируются. Протокол: команда → событие(я).
 
   {"cmd":"check","artifacts_path":"…"}                         → check_result
   {"cmd":"init","options":{…}}                                   → initialized

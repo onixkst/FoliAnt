@@ -22,6 +22,10 @@ JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
 _job_handle: object | None = None       # дескриптор задания живёт, пока жив процесс
 WEBVIEW2_CLIENT_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+WM_SETICON = 0x0080
+ICON_SMALL, ICON_BIG = 0, 1
+IMAGE_ICON = 1
+LR_LOADFROMFILE = 0x00000010
 
 
 def is_windows() -> bool:
@@ -94,7 +98,7 @@ def kill_children_on_exit(*, kernel32: object | None = None) -> bool:
 
 
 def utf8_env(base: dict[str, str] | None = None, extra: dict[str, str] | None = None) -> dict[str, str]:
-    """Окружение для дочерних процессов: UTF-8 везде (п. «Windows: UTF-8 везде»)."""
+    """Окружение для дочерних процессов: UTF-8 везде."""
     env = dict(os.environ if base is None else base)
     env["PYTHONUTF8"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
@@ -306,3 +310,46 @@ def webview2_version() -> str | None:
         except OSError:
             continue
     return None
+
+
+# --- Значок приложения ---------------------------------------------------------
+
+def set_app_user_model_id(app_id: str, *, shell32: object | None = None) -> bool:
+    """Windows: отдельный идентификатор приложения, чтобы на панели задач окно не сливалось со значком python.exe."""
+    if shell32 is None:
+        if not is_windows():
+            return False
+        import ctypes
+        shell32 = ctypes.windll.shell32  # type: ignore[attr-defined]
+    try:
+        return shell32.SetCurrentProcessExplicitAppUserModelID(app_id) == 0  # type: ignore[attr-defined]
+    except (OSError, AttributeError):
+        return False
+
+
+def set_window_icon(icon_path: Path, *, hwnd: int | None = None, title: str | None = None, user32: object | None = None) -> bool:
+    """Windows: задать значок окна (заголовок и панель задач) из `.ico`; окно — по дескриптору или по точному заголовку."""
+    if user32 is None:
+        if not is_windows():
+            return False
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        user32.LoadImageW.restype = wintypes.HANDLE
+        user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        user32.FindWindowW.restype = wintypes.HWND
+        user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    try:
+        handle = hwnd or (user32.FindWindowW(None, title) if title else 0)  # type: ignore[attr-defined]
+        if not handle or not icon_path.is_file():
+            return False
+        done = False
+        for kind, size in ((ICON_SMALL, 16), (ICON_BIG, 32)):
+            icon = user32.LoadImageW(None, str(icon_path), IMAGE_ICON, size, size, LR_LOADFROMFILE)  # type: ignore[attr-defined]
+            if icon:
+                user32.SendMessageW(handle, WM_SETICON, kind, icon)  # type: ignore[attr-defined]
+                done = True
+        return done
+    except (OSError, AttributeError):
+        return False

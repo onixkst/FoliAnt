@@ -1,4 +1,4 @@
-"""Конфигурация запуска и константы (значения, которых нет в ТЗ, собраны здесь)."""
+"""Конфигурация запуска и общие константы."""
 from __future__ import annotations
 
 import secrets
@@ -6,6 +6,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def target_python_version(root: Path = PROJECT_ROOT) -> str:
+    """Версия Python, под которую собирается и проверяется программа: единственный источник — файл `PYTHON_VERSION` в корне.
+
+    Чтобы перейти на другую версию, достаточно изменить этот файл (например, на `3.13.1`) и пересобрать комплект установки.
+    """
+    return (root / "PYTHON_VERSION").read_text(encoding="utf-8").strip()
+
+
+def python_matches_target(version_info: tuple[int, ...], root: Path = PROJECT_ROOT) -> bool:
+    """Совпадает ли минорная версия запущенного Python (3.12.x) с целевой; патч-версия не важна."""
+    try:
+        want = tuple(int(x) for x in target_python_version(root).split(".")[:2])
+    except (OSError, ValueError):
+        return True
+    return tuple(version_info[:2]) == want
 
 # --- Константы движка задач -------------------------------------------------
 TICK_S = 1.0                    # период «тика» (elapsed/ETA) для идущих задач
@@ -19,8 +36,9 @@ SSE_QUEUE_SIZE = 2000           # очередь событий на одног�
 SSE_PING_S = 15.0               # keep-alive комментарий в SSE
 DEFAULT_IDLE_EXIT_S = 45.0      # автозавершение без клиентов (режим «браузер по умолчанию»)
 
-COOKIE_NAME = "doclens_session"
-TOKEN_HEADER = "x-doclens-token"
+APP_USER_MODEL_ID = "FoliAnt.App"   # идентификатор приложения на панели задач Windows
+COOKIE_NAME = "foliant_session"
+TOKEN_HEADER = "x-foliant-token"
 
 
 @dataclass
@@ -41,6 +59,11 @@ class AppConfig:
     @property
     def static_dir(self) -> Path:
         return self.root / "static"
+
+    @property
+    def icon_path(self) -> Path:
+        """Значок окна и ярлыков (Windows); пересобирается из `static/img/icon.png` командой `tools/make_icons.py`."""
+        return self.static_dir / "img" / "icon.ico"
 
     @property
     def i18n_dir(self) -> Path:

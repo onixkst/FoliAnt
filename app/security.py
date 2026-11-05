@@ -1,4 +1,4 @@
-"""ASGI-защита: токен сессии, проверка Host, заголовки безопасности (п. 14 ТЗ)."""
+"""ASGI-защита: токен сессии, проверка Host, заголовки безопасности."""
 from __future__ import annotations
 
 import hmac
@@ -12,9 +12,9 @@ CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self'
        "frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 PUBLIC_PATHS = frozenset({"/api/ping"})
 DENIED_HTML = (
-    "<!doctype html><meta charset=utf-8><title>DocLens</title>"
+    "<!doctype html><meta charset=utf-8><title>FoliAnt</title>"
     "<body style='font-family:sans-serif;max-width:40em;margin:3em auto'>"
-    "<h1>DocLens</h1><p>Доступ закрыт: откройте программу через её запуск (Start.bat).</p>"
+    "<h1>FoliAnt</h1><p>Доступ закрыт: откройте программу через её запуск (Start.bat).</p>"
     "<p>Access denied: open the app through its launcher (Start.bat).</p></body>"
 ).encode("utf-8")
 

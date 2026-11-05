@@ -1,4 +1,4 @@
-"""M7: tools/build_portable.py и gen_licenses.py — состав комплекта, встроенный Python, колёса, манифест, проверка (сеть подменена)."""
+"""Сборка комплекта установки (tools/build_portable.py), установщик (tools/installer) и gen_licenses.py — сеть и pip подменены."""
 from __future__ import annotations
 
 import json
@@ -16,27 +16,15 @@ import build_portable as bp  # noqa: E402
 import gen_licenses as gl  # noqa: E402
 
 
-def make_wheel(dirpath: Path, name: str, version: str = "1.0", *, binary: bool = False, license_text: str | None = "MIT License text") -> Path:
+def make_wheel(dirpath: Path, name: str, version: str = "1.0", *, tag: str = "py3-none-any", license_text: str | None = "MIT License text") -> Path:
     dist = f"{name}-{version}"
-    w = dirpath / f"{dist}-py3-none-any.whl"
+    w = dirpath / f"{dist}-{tag}.whl"
     with zipfile.ZipFile(w, "w") as z:
         z.writestr(f"{name}/__init__.py", "")
-        if binary:
-            z.writestr(f"{name}/core.cp312-win_amd64.pyd", b"MZ")
         z.writestr(f"{dist}.dist-info/METADATA", f"Name: {name}\nVersion: {version}\n")
         if license_text:
             z.writestr(f"{dist}.dist-info/licenses/LICENSE", license_text)
     return w
-
-
-def make_embed(dirpath: Path) -> Path:
-    z = dirpath / "embed.zip"
-    with zipfile.ZipFile(z, "w") as zf:
-        zf.writestr("python.exe", b"MZ")
-        zf.writestr("pythonw.exe", b"MZ")
-        zf.writestr("python312.zip", b"PK")
-        zf.writestr("python312._pth", "python312.zip\n.\n\n# Uncomment to run site.main() automatically\n#import site\n")
-    return z
 
 
 @pytest.fixture
@@ -44,48 +32,57 @@ def parts(tmp_path):
     wheels = tmp_path / "wheels"
     wheels.mkdir()
     for n in bp.REQUIRED_PACKAGES:
-        make_wheel(wheels, n, binary=(n == "numpy"))
-    return {"wheels": wheels, "embed": make_embed(tmp_path)}
+        binary = n in bp.BINARY_PACKAGES
+        make_wheel(wheels, n.replace("-", "_"), tag="cp312-cp312-win_amd64" if binary else "py3-none-any")
+    installer = tmp_path / "python-installer.exe"
+    installer.write_bytes(b"MZ")
+    return {"wheels": wheels, "installer": installer}
+
+
+def build(tmp_path, parts, name="out", **kw):
+    return bp.build(tmp_path / name, python_installer=parts["installer"], wheels_dir=parts["wheels"], log=lambda s: None, **kw)
 
 
 # ---------------------------------- состав -------------------------------------------------------------------
 def test_collect_files_includes_the_program_and_excludes_tests_reports_data():
     files = {p.as_posix() for p in bp.collect_files()}
-    assert {"start.py", "Start.bat", "app/main.py", "static/index.html", "i18n/ru.json", "workers/docling_worker.py", "requirements.txt",
-            "static/vendor/pdfjs/pdf.min.mjs", "tools/verify_env.py", "tools/build_portable.py"} <= files
+    assert {"start.py", "Start.bat", "PYTHON_VERSION", "app/main.py", "static/index.html", "static/img/icon.ico", "i18n/ru.json",
+            "workers/docling_worker.py", "requirements.txt", "static/vendor/pdfjs/pdf.min.mjs", "tools/verify_env.py"} <= files
     assert not any(f.startswith(("tests/", "reports/", "data/", ".venv/", "node_modules/")) or "__pycache__" in f or f.endswith((".pyc", ".db")) for f in files)
     assert not any(f.startswith("tools/") and f not in {"tools/" + n for n in bp.INCLUDE_TOOLS} for f in files)       # заглушки и генераторы не нужны
 
 
-def test_start_bat_is_ascii_only_and_uses_the_portable_python_in_utf8_mode():
-    raw = (ROOT / "Start.bat").read_bytes()
-    raw.decode("ascii")                                                  # cmd.exe портит не-ASCII в .bat
-    text = raw.decode()
-    assert 'python\\python.exe' in text and "-X utf8" in text and text.count("-X utf8") >= 2     # у встроенного Python переменные окружения игнорируются
+@pytest.mark.parametrize("name", ["Start.bat", "Setup.bat", "tools/installer/Install.bat"])
+def test_bat_files_are_ascii_only(name):
+    (ROOT / name).read_bytes().decode("ascii")                               # cmd.exe портит не-ASCII в .bat
 
 
-# ---------------------------------- встроенный Python и колёса --------------------------------------------------
-def test_patch_pth_enables_site_packages_and_import_site(tmp_path):
-    py = tmp_path / "py"
-    py.mkdir()
-    (py / "python312._pth").write_text("python312.zip\n.\n\n#import site\n", encoding="utf-8")
-    bp.patch_pth(py)
-    lines = (py / "python312._pth").read_text(encoding="utf-8").splitlines()
-    assert lines == ["python312.zip", ".", "Lib\\site-packages", "import site"]
-    bp.patch_pth(py)                                                      # повторный вызов ничего не дублирует
-    assert (py / "python312._pth").read_text(encoding="utf-8").splitlines() == lines
-    with pytest.raises(FileNotFoundError):
-        bp.patch_pth(tmp_path)
+def test_start_bat_prefers_the_venv_and_runs_python_in_utf8_mode():
+    text = (ROOT / "Start.bat").read_text()
+    assert ".venv\\Scripts\\python.exe" in text and ".venv\\Scripts\\pythonw.exe" in text and text.count("-X utf8") >= 2
+    assert text.index(".venv\\Scripts") < text.index("where py")             # сначала venv, потом системный Python
 
 
-def test_unpack_wheel_is_equivalent_to_installing_it(tmp_path):
-    w = make_wheel(tmp_path, "somepkg", binary=True)
-    site = tmp_path / "site"
-    top = bp.unpack_wheel(w, site)
-    assert (site / "somepkg" / "__init__.py").exists() and (site / "somepkg" / "core.cp312-win_amd64.pyd").exists()
-    assert (site / "somepkg-1.0.dist-info" / "METADATA").exists() and top == ["somepkg"]
+def test_setup_bat_creates_the_venv_for_the_version_from_python_version_file():
+    text = (ROOT / "Setup.bat").read_text()
+    assert "PYTHON_VERSION" in text and "-m venv .venv" in text and "requirements.txt" in text
 
 
+def test_install_bat_reads_the_version_and_installs_python_when_missing():
+    text = (ROOT / "tools" / "installer" / "Install.bat").read_text()
+    assert "PYTHON_VERSION" in text and 'python-%PYVER%-amd64.exe' in text and "start \"\" /wait" in text and "install.py" in text
+    assert "InstallAllUsers=0" in text                                       # без прав администратора
+
+
+def test_python_version_file_is_the_single_source_of_the_target_version():
+    from app.config import python_matches_target, target_python_version
+    version = (ROOT / "PYTHON_VERSION").read_text(encoding="utf-8").strip()
+    assert version == target_python_version() and version.count(".") == 2
+    major, minor = (int(x) for x in version.split(".")[:2])
+    assert python_matches_target((major, minor, 99)) and not python_matches_target((major, minor + 1, 0))
+
+
+# ---------------------------------- колёса ----------------------------------------------------------------------
 def test_fetch_wheels_downloads_for_windows_and_builds_pure_sdists(tmp_path):
     calls = []
 
@@ -116,68 +113,173 @@ def test_fetch_wheels_reports_the_failed_package(tmp_path):
         bp.fetch_wheels("3.12", tmp_path / "w", req, run)
 
 
+def test_collect_licenses_reads_the_wheels_directly(tmp_path):
+    wheels = [make_wheel(tmp_path, "withlic"), make_wheel(tmp_path, "nolic", license_text=None)]
+    dst = tmp_path / "LICENSES"
+    assert bp.collect_licenses(wheels, dst) == 2
+    assert (dst / "withlic-1.0" / "LICENSE").read_text() == "MIT License text"
+    assert "nolic-1.0" in (dst / "nolic-1.0" / "LICENSE-from-METADATA.txt").read_text()
+
+
 # ---------------------------------- сборка и проверка ----------------------------------------------------------------
-def test_build_produces_a_complete_verified_bundle(tmp_path, parts):
-    out = bp.build(tmp_path / "out" / "DocLens-portable", embed_zip=parts["embed"], wheels_dir=parts["wheels"], log=lambda s: None)
+def test_build_produces_a_complete_verified_package(tmp_path, parts):
+    out = build(tmp_path, parts, "FoliAnt-setup")
     assert bp.verify_bundle(out) == []
-    site = out / "python" / "Lib" / "site-packages"
-    assert (site / "fastapi" / "__init__.py").exists() and (site / "numpy" / "core.cp312-win_amd64.pyd").exists()
-    assert (out / "data").is_dir() and (out / "README-PORTABLE.txt").read_text(encoding="utf-8").count("Start.bat") >= 3
-    assert (out / "LICENSES" / "fastapi-1.0" / "LICENSE").read_text() == "MIT License text"          # лицензия лежит по имени пакета (без «.dist»)
+    version = (ROOT / "PYTHON_VERSION").read_text(encoding="utf-8").strip()
+    assert (out / "python" / f"python-{version}-amd64.exe").is_file() and (out / "PYTHON_VERSION").read_text().strip() == version
+    assert (out / "program" / "PYTHON_VERSION").read_text().strip() == version
+    assert (out / "Install.bat").is_file() and (out / "install.py").is_file() and len(list((out / "wheels").glob("*.whl"))) == len(bp.REQUIRED_PACKAGES)
+    assert not (out / "program" / "data").exists() and "install.py" not in {p.name for p in (out / "program").iterdir()}
+    assert (out / "program" / "LICENSES" / "fastapi-1.0" / "LICENSE").read_text() == "MIT License text"
+    assert (out / "README-INSTALL.txt").read_text(encoding="utf-8").count("Install.bat") >= 3
     mf = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
-    assert mf["python"] == bp.DEFAULT_PY and mf["version"] and any(f["path"] == "start.py" for f in mf["files"]) and not any(f["path"].startswith("data/") for f in mf["files"])
-    assert any(f["path"] == "python/Lib/site-packages/fastapi/__init__.py" for f in mf["files"])
+    assert mf["python"] == version and mf["version"] and any(f["path"] == "program/start.py" for f in mf["files"])
+
+
+def test_build_uses_the_requested_python_version(tmp_path, parts):
+    with pytest.raises(RuntimeError, match="cp313"):                           # колёса cp312 не подходят для Python 3.13
+        build(tmp_path, parts, py_version="3.13.1")
+    for w in parts["wheels"].glob("*cp312*"):
+        w.rename(w.with_name(w.name.replace("cp312", "cp313")))
+    out = build(tmp_path, parts, py_version="3.13.1")
+    assert (out / "python" / "python-3.13.1-amd64.exe").is_file() and (out / "PYTHON_VERSION").read_text().strip() == "3.13.1"
 
 
 def test_verify_detects_tampering_missing_packages_and_junk(tmp_path, parts):
-    out = bp.build(tmp_path / "o", embed_zip=parts["embed"], wheels_dir=parts["wheels"], log=lambda s: None)
-    (out / "app" / "main.py").write_text("# tampered\n", encoding="utf-8")
-    assert any("файл изменён: app/main.py" in p for p in bp.verify_bundle(out))
-    (out / "i18n" / "ru.json").unlink()
-    assert any("нет файла i18n/ru.json" in p for p in bp.verify_bundle(out))
-    (out / "tests").mkdir()
-    (out / "app" / "__pycache__").mkdir()
+    out = build(tmp_path, parts)
+    (out / "program" / "app" / "main.py").write_text("# tampered\n", encoding="utf-8")
+    assert any("файл изменён: program/app/main.py" in p for p in bp.verify_bundle(out))
+    (out / "program" / "i18n" / "ru.json").unlink()
+    assert any("нет файла program/i18n/ru.json" in p for p in bp.verify_bundle(out))
+    (out / "program" / "tests").mkdir()
+    (out / "program" / "app" / "__pycache__").mkdir()
     probs = bp.verify_bundle(out)
     assert any("лишняя папка tests" in p for p in probs) and any("__pycache__" in p for p in probs)
-    import shutil
-    shutil.rmtree(out / "python" / "Lib" / "site-packages" / "numpy")
-    shutil.rmtree(next((out / "python" / "Lib" / "site-packages").glob("numpy-*.dist-info")))
+    next((out / "wheels").glob("numpy-*")).unlink()
     assert any("нет пакета numpy" in p for p in bp.verify_bundle(out))
 
 
-def test_verify_requires_site_packages_in_pth_and_windows_binaries(tmp_path, parts):
-    out = bp.build(tmp_path / "o", embed_zip=parts["embed"], wheels_dir=parts["wheels"], log=lambda s: None)
-    (out / "python" / "python312._pth").write_text("python312.zip\n.\n", encoding="utf-8")
-    assert any("site-packages" in p for p in bp.verify_bundle(out))
-    out2 = bp.build(tmp_path / "o2", embed_zip=parts["embed"], wheels_dir=parts["wheels"], log=lambda s: None)
-    for pyd in (out2 / "python" / "Lib" / "site-packages" / "numpy").glob("*.pyd"):
-        pyd.unlink()
-    assert any("numpy" in p and ".pyd" in p for p in bp.verify_bundle(out2))
+def test_verify_requires_windows_binary_wheels_and_the_python_installer(tmp_path, parts):
+    out = build(tmp_path, parts)
+    next((out / "python").iterdir()).unlink()
+    assert any("установщика python" in p for p in bp.verify_bundle(out))
+    for w in parts["wheels"].glob("numpy-*"):
+        w.unlink()
+    make_wheel(parts["wheels"], "numpy", "2.0", tag="cp312-cp312-manylinux_2_17_x86_64")
+    with pytest.raises(RuntimeError, match="не для Windows"):
+        build(tmp_path, parts, "o2")
 
 
 def test_build_fails_loudly_on_an_incomplete_wheel_set(tmp_path, parts):
     for w in parts["wheels"].glob("httpx-*"):
         w.unlink()
     with pytest.raises(RuntimeError, match="нет пакета httpx"):
-        bp.build(tmp_path / "o", embed_zip=parts["embed"], wheels_dir=parts["wheels"], log=lambda s: None)
+        build(tmp_path, parts)
 
 
-def test_zip_contains_the_folder_and_smoke_command_targets_embedded_python(tmp_path, parts):
-    out = bp.build(tmp_path / "DocLens-portable", embed_zip=parts["embed"], wheels_dir=parts["wheels"], log=lambda s: None)
-    z = bp.make_zip(out)
-    with zipfile.ZipFile(z) as zf:
+def test_zip_contains_the_folder_with_installer_python_and_wheels(tmp_path, parts):
+    out = build(tmp_path, parts, "FoliAnt-setup")
+    with zipfile.ZipFile(bp.make_zip(out)) as zf:
         names = zf.namelist()
-    assert "DocLens-portable/Start.bat" in names and "DocLens-portable/python/python.exe" in names
-    cmd = bp.smoke_command(out)
-    assert cmd[0].endswith("python.exe") and "-X" in cmd and "import fastapi" in cmd[-1] and "import app.main" in cmd[-1]
+    version = (ROOT / "PYTHON_VERSION").read_text(encoding="utf-8").strip()
+    assert {"FoliAnt-setup/Install.bat", "FoliAnt-setup/install.py", f"FoliAnt-setup/python/python-{version}-amd64.exe",
+            "FoliAnt-setup/program/start.py"} <= set(names)
 
 
 def test_main_verify_mode_and_error_exit_code(tmp_path, parts, capsys):
-    out = bp.build(tmp_path / "o", embed_zip=parts["embed"], wheels_dir=parts["wheels"], log=lambda s: None)
+    out = build(tmp_path, parts)
     assert bp.main(["--verify", str(out)]) == 0 and "цел" in capsys.readouterr().out
-    (out / "start.py").unlink()
+    (out / "program" / "start.py").unlink()
     assert bp.main(["--verify", str(out)]) == 1
-    assert bp.main(["--out", str(tmp_path / "x"), "--embed-zip", str(parts["embed"]), "--wheels-dir", str(tmp_path / "empty")]) == 1
+    assert bp.main(["--out", str(tmp_path / "x"), "--python-installer", str(parts["installer"]), "--wheels-dir", str(tmp_path / "empty")]) == 1
+
+
+# ---------------------------------- установщик ----------------------------------------------------------------------
+@pytest.fixture
+def inst():
+    sys.path.insert(0, str(ROOT / "tools" / "installer"))
+    import install
+    yield install
+    sys.path.remove(str(ROOT / "tools" / "installer"))
+
+
+def make_package(tmp_path: Path, wheel_name="fakelib") -> Path:
+    """Крошечный комплект: программа с start.py/app/, одно настоящее колесо и manifest.json."""
+    pkg = tmp_path / "pkg"
+    (pkg / "program" / "app").mkdir(parents=True)
+    (pkg / "program" / "start.py").write_text("print('start')\n", encoding="utf-8")
+    (pkg / "program" / "app" / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "program" / "requirements.txt").write_text(f"{wheel_name}==1.0\n", encoding="utf-8")
+    (pkg / "wheels").mkdir()
+    w = pkg / "wheels" / f"{wheel_name}-1.0-py3-none-any.whl"
+    with zipfile.ZipFile(w, "w") as z:
+        z.writestr(f"{wheel_name}.py", "VALUE = 1\n")
+        z.writestr(f"{wheel_name}-1.0.dist-info/METADATA", f"Metadata-Version: 2.1\nName: {wheel_name}\nVersion: 1.0\n")
+        z.writestr(f"{wheel_name}-1.0.dist-info/WHEEL", "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        z.writestr(f"{wheel_name}-1.0.dist-info/RECORD", f"{wheel_name}.py,,\n{wheel_name}-1.0.dist-info/METADATA,,\n{wheel_name}-1.0.dist-info/WHEEL,,\n{wheel_name}-1.0.dist-info/RECORD,,\n")
+    major, minor = sys.version_info[:2]
+    (pkg / "manifest.json").write_text(json.dumps({"name": "FoliAnt-setup", "version": "1.2.3", "python": f"{major}.{minor}.0"}), encoding="utf-8")
+    return pkg
+
+
+def test_installer_creates_a_venv_and_installs_the_wheels_offline(tmp_path, inst, capsys):
+    pkg = make_package(tmp_path)
+    target = tmp_path / "Мой каталог" / "FoliAnt"
+    smoke_ran = []
+
+    def runner(cmd, **kw):
+        if "-c" in cmd:                                                    # проверку импорта FastAPI и др. на Linux не выполнить: подменяем
+            smoke_ran.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0)
+        return subprocess.run(cmd, **kw)
+    rc = inst.main(["--target", str(target), "--no-shortcuts"], input_fn=lambda q: "", runner=runner, package=pkg)
+    assert rc == 0, capsys.readouterr().out
+    py = inst.venv_python(target / ".venv")
+    assert py.is_file() and (target / "start.py").is_file() and (target / "app" / "__init__.py").is_file() and (target / "data").is_dir()
+    assert subprocess.run([str(py), "-c", "import fakelib; assert fakelib.VALUE == 1"]).returncode == 0       # колесо поставлено без сети
+    assert smoke_ran and "import app.main" in smoke_ran[0][-1]
+
+
+def test_installer_keeps_user_data_and_replaces_old_program_files_on_update(tmp_path, inst):
+    pkg = make_package(tmp_path)
+    target = tmp_path / "app"
+    (target / "app").mkdir(parents=True)
+    (target / "app" / "old_module.py").write_text("x", encoding="utf-8")
+    (target / "start.py").write_text("old", encoding="utf-8")
+    (target / "data").mkdir()
+    (target / "data" / "app.db").write_text("мои данные", encoding="utf-8")
+    inst.copy_program(pkg / "program", target)
+    assert not (target / "app" / "old_module.py").exists() and (target / "start.py").read_text(encoding="utf-8").startswith("print")
+    assert (target / "data" / "app.db").read_text(encoding="utf-8") == "мои данные"
+
+
+def test_installer_asks_for_the_folder_and_rejects_the_package_folder(tmp_path, inst, capsys):
+    pkg = make_package(tmp_path)
+    answers = iter([str(pkg / "inside"), str(tmp_path / "good")])               # внутрь комплекта нельзя → вторая попытка
+    args = inst.argparse.Namespace(target=None, yes=False)
+    assert inst.choose_target(args, lambda q: next(answers), pkg) == tmp_path / "good"
+    assert "внутрь папки самого комплекта" in capsys.readouterr().out
+    assert inst.check_target(pkg / "wheels", pkg) is not None and inst.check_target(tmp_path / "other", pkg) is None
+
+
+def test_installer_refuses_a_foreign_python_and_a_missing_manifest(tmp_path, inst, capsys):
+    pkg = make_package(tmp_path)
+    (pkg / "manifest.json").write_text(json.dumps({"version": "1", "python": "2.7.18"}), encoding="utf-8")
+    assert inst.main(["--target", str(tmp_path / "t"), "--yes"], package=pkg) == 1 and "нужен Python 2.7" in capsys.readouterr().out
+    assert inst.main(["--target", str(tmp_path / "t")], package=tmp_path / "empty") == 1 and "manifest.json" in capsys.readouterr().out
+
+
+def test_installer_stops_when_a_step_fails(tmp_path, inst, capsys):
+    pkg = make_package(tmp_path)
+    rc = inst.main(["--target", str(tmp_path / "t"), "--no-shortcuts"], input_fn=lambda q: "",
+                   runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 3), package=pkg)
+    assert rc == 1 and "завершилась с кодом 3" in capsys.readouterr().out
+
+
+def test_shortcut_script_targets_pythonw_in_the_venv_and_escapes_quotes(inst, tmp_path):
+    script = inst.shortcut_script("FoliAnt", Path(r"C:\Users\O'Neil\FoliAnt\.venv\Scripts\pythonw.exe"), "-X utf8 start.py",
+                                  Path(r"C:\Users\O'Neil\FoliAnt"), Path(r"C:\Users\O'Neil\FoliAnt\static\img\icon.ico"))
+    assert "O''Neil" in script and "pythonw.exe" in script and "icon.ico" in script and "GetFolderPath('Desktop')" in script and "GetFolderPath('Programs')" in script
 
 
 # ---------------------------------- лицензии -------------------------------------------------------------------------
@@ -189,7 +291,7 @@ def test_gen_licenses_collects_python_packages_and_vendor_files(tmp_path):
     assert "fastapi-1.0" in text and "MIT text" in text and "pdfjs-dist 6.5.438" in text and "preact" in text.lower()
     assert "Apache License" in text                                          # лицензия pdf.js
     out = tmp_path / "T.txt"
-    assert gl.main(["--from", str(lic), "--out", str(out)]) == 0 and out.read_text(encoding="utf-8").startswith("DocLens")
+    assert gl.main(["--from", str(lic), "--out", str(out)]) == 0 and out.read_text(encoding="utf-8").startswith("FoliAnt")
     assert gl.main(["--from", str(tmp_path / "нет")]) == 1
 
 

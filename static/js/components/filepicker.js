@@ -1,4 +1,4 @@
-// Единый выбор файлов/папок (п. 7 ТЗ): серверный обозреватель ФС, работает в любом режиме окна.
+// Единый выбор файлов/папок: серверный обозреватель ФС, работает в любом режиме окна.
 import { html, useState, useEffect, useRef } from '../lib.js';
 import { useStore, setState, state } from '../store.js';
 import { t, tn } from '../i18n.js';

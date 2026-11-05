@@ -71,7 +71,7 @@ def test_js_served_with_javascript_mime(client):
 
 def test_system_info(client):
     d = client.get("/api/system/info").json()
-    assert d["name"] == "DocLens" and d["fts5"] is True and d["demo"] is False
+    assert d["name"] == "FoliAnt" and d["fts5"] is True and d["demo"] is False
     assert d["schema_version"] >= 1
 
 

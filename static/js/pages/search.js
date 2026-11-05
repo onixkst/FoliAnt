@@ -1,4 +1,4 @@
-// Раздел «Поиск» (п. 8.1 ТЗ): вопрос, режим, область, модель и параметры, сводка перед запуском. В M3 работает «Полный скан».
+// Раздел «Поиск»: вопрос, режим, область, модель и параметры, сводка перед запуском.
 import { html, useEffect, useRef, useState } from '../lib.js';
 import { useStore, state, setState, toast } from '../store.js';
 import { t, tn, has } from '../i18n.js';
@@ -212,8 +212,8 @@ export function SearchPage() {
   }, [key]);
   useEffect(() => {                                     // «Исправить» у предупреждения INDEX_STALE
     const h = () => buildIndex();
-    window.addEventListener('doclens-build-index', h);
-    return () => window.removeEventListener('doclens-build-index', h);
+    window.addEventListener('foliant-build-index', h);
+    return () => window.removeEventListener('foliant-build-index', h);
   });
 
   const start = async () => {

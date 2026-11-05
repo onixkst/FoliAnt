@@ -1,5 +1,5 @@
-// Сквозная проверка M5 в демо-режиме: «Сравнить две модели» → прогон A и B → метрики, согласие, итоги рядом → «Использовать как итог».
-// node tests/browser/e2e_m5.js "<url>" "<папка со скриншотами>"
+// Сквозная проверка в демо-режиме: «Сравнить две модели» → прогон A и B → метрики, согласие, итоги рядом → «Использовать как итог».
+// node tests/browser/e2e_compare.js "<url>" "<папка со скриншотами>"
 const { chromium } = require('playwright');
 const path = require('path');
 const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
@@ -68,7 +68,7 @@ let step = 'start';
 
     const critical = problems.filter((p) => !/favicon|DevTools|deprecat/i.test(p));
     assert(critical.length === 0, 'ошибки консоли/сети:\n' + critical.join('\n'));
-    console.log('E2E M5 OK');
+    console.log('E2E compare OK');
   } catch (e) {
     console.error(`FAIL на шаге «${step}»: ${e.message}`);
     if (problems.length) console.error('console:\n' + problems.join('\n'));

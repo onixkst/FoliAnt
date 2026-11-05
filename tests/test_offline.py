@@ -1,4 +1,4 @@
-"""M7 / п. 14 ТЗ: программа работает без интернета — любая попытка внешнего соединения ловится на уровне сокетов."""
+"""Программа работает без интернета — любая попытка внешнего соединения ловится на уровне сокетов."""
 from __future__ import annotations
 
 import ipaddress
@@ -113,7 +113,7 @@ def test_server_listens_only_on_loopback_in_a_real_process(tmp_path):
     try:
         url = proc.stdout.readline().strip()
         base, token = url.split("/?token=")
-        urllib.request.urlopen(urllib.request.Request(f"{base}/api/system/info", headers={"X-DocLens-Token": token}), timeout=10).read()
+        urllib.request.urlopen(urllib.request.Request(f"{base}/api/system/info", headers={"X-FoliAnt-Token": token}), timeout=10).read()
         procs = [psutil.Process(proc.pid)]
         procs += procs[0].children(recursive=True)
         listening = {(c.laddr.ip, c.laddr.port) for p in procs for c in p.net_connections(kind="inet") if c.status == psutil.CONN_LISTEN}

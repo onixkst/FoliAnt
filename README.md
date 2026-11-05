@@ -1,4 +1,4 @@
-# DocLens
+# FoliAnt
 
 **RU.** Локальная офлайн-программа для Windows: конвертирует документы в Markdown через Docling и ищет по ним локальной моделью Ollama
 (полный скан, RAG, гибрид, точные слова). Работает без интернета и без прав администратора; содержимое документов не покидает ПК.
@@ -8,7 +8,7 @@
 (full scan, RAG, hybrid, exact words). No internet and no administrator rights needed; document contents never leave the PC.
 Spec: `TZ.md`; decisions: `DECISIONS.md`; acceptance: `ACCEPTANCE.md`; on-PC checks: `VERIFY_ON_PC.md`.
 
-Версия / version: **1.0.0**. Python 3.11+ (проверено на 3.12 и 3.13).
+Версия / version: **1.0.0**. Python **3.12.10** (версия задаётся файлом `PYTHON_VERSION`, см. ниже).
 
 ---
 
@@ -27,9 +27,10 @@ Spec: `TZ.md`; decisions: `DECISIONS.md`; acceptance: `ACCEPTANCE.md`; on-PC che
 У каждого параметра есть «?» с объяснением и рекомендациями для 8 и 12 ГБ видеопамяти.
 
 ### Быстрый старт
-1. **Готовый комплект** (рекомендуется): распакуйте `DocLens-portable`, запустите `Start.bat`. Python, библиотеки и pywebview уже внутри.
-   Сборка комплекта — раздел «Переносимый комплект» ниже.
-2. **Из исходников:** установите Python 3.11+, запустите `Setup.bat` (один раз, нужен интернет), затем `Start.bat`.
+1. **Комплект установки** (рекомендуется): распакуйте `FoliAnt-setup` и запустите `Install.bat`. Он спросит папку установки, при необходимости
+   поставит Python 3.12.10 (для текущего пользователя, без прав администратора), создаст виртуальное окружение `.venv` и поставит библиотеки из комплекта
+   без интернета; затем запускайте программу ярлыком FoliAnt или `Start.bat`. Сборка комплекта — раздел «Комплект установки» ниже.
+2. **Из исходников:** установите Python 3.12.10, запустите `Setup.bat` (создаёт `.venv`, один раз нужен интернет), затем `Start.bat`.
 3. **Без Ollama и Docling** (знакомство): `Start.bat --demo` — заглушки, данные в `data\demo`.
 
 Docling (отдельное окружение) и Ollama с моделями в комплект **не входят**: программа лишь проверяет их наличие. Для типичной настройки:
@@ -52,7 +53,7 @@ python tools\verify_env.py --docling-python <python.exe Docling> --scan-check <�
 ### Если что-то не работает
 | Симптом | Что делать |
 |---|---|
-| «Python not found» | Установите Python 3.11+ (галочка «Add to PATH») или используйте переносимый комплект. |
+| «Python not found» | Запустите `Setup.bat` (создаёт `.venv`) или установите программу из комплекта через `Install.bat`. |
 | Окно не открылось | Откройте адрес из `data\logs\start.log`; проверьте `Start.bat --console`. |
 | «Ollama: не найдена / не запущена» | Раздел «Модели» → «Запустить», либо укажите `ollama.exe` в «Настройках». |
 | Docling не найден | «Docling» → укажите `python.exe` окружения Docling; чек-лист покажет, чего не хватает. |
@@ -61,13 +62,21 @@ python tools\verify_env.py --docling-python <python.exe Docling> --scan-check <�
 | Процесс не завершился | `Start.bat --quit`; в `data\logs\start.log` видно, какой шаг остановки завис. |
 | Нужна помощь | «Настройки» → «Диагностика» → «Скопировать отчёт об окружении» (без содержимого документов). |
 
-### Переносимый комплект
+### Комплект установки
 ```bash
-python tools/build_portable.py --zip          # на ПК с интернетом (подойдёт и Linux) → dist/DocLens-portable(.zip)
-python tools/build_portable.py --verify dist/DocLens-portable --smoke    # на Windows: проверка комплекта и импортов
+python tools/build_portable.py --zip                  # на ПК с интернетом (подойдёт и Linux) → dist/FoliAnt-setup(.zip)
+python tools/build_portable.py --verify dist/FoliAnt-setup    # проверить готовый комплект
 ```
-Скрипт скачивает встроенный Python и Windows-колёса зависимостей, распаковывает их в `python/Lib/site-packages` (pip на целевом ПК не нужен),
-копирует программу, собирает лицензии и манифест с хешами. Комплект переносится на офлайн-ПК как папка/zip; данные лежат в `data\` рядом.
+Скрипт скачивает официальный установщик Python и Windows-колёса зависимостей (включая pywebview), копирует программу, собирает лицензии, манифест
+с хешами и скрипт развёртки `Install.bat` + `install.py`. На целевом Windows-ПК `Install.bat` спрашивает папку, копирует программу, создаёт `.venv`
+и ставит колёса офлайн (`pip install --no-index`). Повторный запуск с той же папкой обновляет программу, сохраняя `data\`.
+Ключи для установки без вопросов: `Install.bat --target D:\FoliAnt --yes [--no-shortcuts]`.
+
+**Версия Python** задаётся одним файлом `PYTHON_VERSION` (сейчас `3.12.10`). Чтобы перейти на другую версию, измените его и пересоберите комплект;
+`python tools/check_wheels.py` заранее покажет, есть ли у зависимостей Windows-колёса для новой версии.
+
+**Логотип и значок.** `static/img/logo.svg` — логотип (боковая панель, вкладка браузера), `static/img/icon.ico` — значок окна и ярлыков.
+Чтобы заменить значок: `python tools/make_icons.py новый_логотип.png` (квадратный PNG от 256×256, нужен Pillow).
 
 ### Безопасность и офлайн
 Сервер слушает только `127.0.0.1` и требует токен сессии; CSP `default-src 'self'` (+ WebAssembly для pdf.js); нет CDN и внешних шрифтов;
@@ -76,14 +85,14 @@ Docling запускается с `HF_HUB_OFFLINE=1`; файлы пользов�
 
 ### Разработка
 ```bash
-python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+python -m venv .venv && . .venv/bin/activate      # Windows: Setup.bat или .venv\Scripts\activate
 pip install -r requirements-dev.txt
 python -m pytest                                    # ~580 тестов; браузерные пропускаются без Node/Playwright
 python start.py --demo --no-window                  # сервер + адрес со входным токеном
-python tools/check_wheels.py --python 3.12          # есть ли Windows-колёса у зависимостей
+python tools/check_wheels.py                      # есть ли Windows-колёса у зависимостей (версия Python из PYTHON_VERSION)
 ```
 Каталоги: `app/` — сервер (`core/` задачи, ETA, БД, настройки; `api/` HTTP; `scan/` скан и сравнение; `rag/` индекс и поиск; `ollama/`; `docling/`), `static/` —
-фронтенд без сборки (`vendor/` — Preact+htm и pdf.js с лицензиями), `i18n/` — словари RU/EN и справка, `workers/` — воркер Docling, `tools/` — заглушки и утилиты,
+фронтенд без сборки (`vendor/` — Preact+htm и pdf.js с лицензиями), `i18n/` — словари RU/EN и справка, `workers/` — воркер Docling, `tools/` — сборка комплекта (`installer/` — скрипт развёртки), заглушки и утилиты,
 `tests/` — тесты и данные, `reference/` — исходные скрипты `convert_folder.py` и `scan_all.py`, `reports/` — отчёты по этапам M0–M7.
 
 ---
@@ -99,8 +108,8 @@ quality report, forced-OCR page redo. **Models** — Ollama connection, VRAM est
 settings, resume, clearing, export to Markdown/Excel. **Settings** — language, theme, paths, settings profiles (`.json` export/import), diagnostics report, licenses.
 
 ### Quick start
-1. **Portable bundle** (recommended): unpack `DocLens-portable`, run `Start.bat` (Python and libraries are inside; build it with `tools/build_portable.py`).
-2. **From source:** install Python 3.11+, run `Setup.bat` once (internet needed), then `Start.bat`.
+1. **Setup package** (recommended): unpack `FoliAnt-setup` and run `Install.bat`: it asks for the install folder, installs Python 3.12.10 for the current user if needed, creates a `.venv` and installs the bundled libraries offline (build the package with `tools/build_portable.py`).
+2. **From source:** install Python 3.12.10, run `Setup.bat` once (creates `.venv`, internet needed), then `Start.bat`.
 3. **Try without Ollama/Docling:** `Start.bat --demo` (stubs; data in `data\demo`).
 
 Docling (its own environment) and Ollama with models are **not** bundled; the app only checks them. Set the Docling `python.exe` and models folder on the Docling page,
@@ -114,4 +123,4 @@ Loopback only (`127.0.0.1`) with a session token; strict CSP; no CDN or external
 Checked by socket-level tests (`tests/test_offline.py`) and `verify_env` V13.
 
 ### Development
-`pip install -r requirements-dev.txt && python -m pytest` (≈580 tests); `python start.py --demo --no-window`; `python tools/build_portable.py --zip` builds the bundle.
+`pip install -r requirements-dev.txt && python -m pytest` (≈580 tests); `python start.py --demo --no-window`; `python tools/build_portable.py --zip` builds the setup package. The target Python version lives in the `PYTHON_VERSION` file; the app logo and icon are in `static/img/`.

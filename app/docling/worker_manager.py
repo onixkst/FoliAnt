@@ -1,4 +1,4 @@
-"""Управление процессом воркера Docling (п. 6.5 ТЗ): JSON-lines по stdin/stdout, «тёплый» воркер, отмена убийством дерева."""
+"""Управление процессом воркера Docling: JSON-lines по stdin/stdout, «тёплый» воркер, отмена убийством дерева."""
 from __future__ import annotations
 
 import asyncio
@@ -204,7 +204,7 @@ class DoclingWorker:
 
 
 class WorkerPool:
-    """«Тёплый» воркер между задачами: держим процесс `keep_warm_s` секунд после последнего использования (п. 6.5 ТЗ)."""
+    """«Тёплый» воркер между задачами: держим процесс `keep_warm_s` секунд после последнего использования."""
 
     def __init__(self) -> None:
         self.worker: DoclingWorker | None = None

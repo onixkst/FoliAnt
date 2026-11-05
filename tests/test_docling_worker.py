@@ -293,14 +293,14 @@ def test_inspect_artifacts_reports_missing_parts(tmp_path):
     assert intro.TESS_CODES["ru"] == "rus"
 
 
-# ---- проверка на настоящем docling-slim (в облаке: окружение со ссылками на заглушки torch; на ПК — окружение Docling) ----
+# ---- проверка на настоящем docling-slim (окружение со ссылками на заглушки torch либо полное окружение Docling) ----
 REAL_PY = os.environ.get("DOCLING_REAL_PY")
 
 
 @pytest.mark.skipif(not REAL_PY, reason="нужен DOCLING_REAL_PY (python с docling-slim)")
 def test_real_docling_options_and_capabilities():
     env = {**os.environ, "PYTHONUTF8": "1"}
-    if os.environ.get("DOCLING_REAL_STUBS", "1") == "1":                      # без torch в облаке: заглушки тяжёлых пакетов
+    if os.environ.get("DOCLING_REAL_STUBS", "1") == "1":                      # без torch: заглушки тяжёлых пакетов
         env["PYTHONPATH"] = str(ROOT / "tests" / "helpers" / "heavy_stubs")
     p = subprocess.Popen([REAL_PY, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          encoding="utf-8", env=env)

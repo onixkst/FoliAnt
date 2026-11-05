@@ -1,4 +1,4 @@
-DocLens verify_env  2026-11-04 02:41:45  Windows-11-10.0.26100-SP0
+FoliAnt verify_env  2026-11-04 02:41:45  Windows-11-10.0.26100-SP0
 
 [ OK ] V01  Python
          3.12.10 64bit (C:\Users\asetek\AppData\Local\Programs\Python\Python312\python.exe)
@@ -22,7 +22,7 @@ DocLens verify_env  2026-11-04 02:41:45  Windows-11-10.0.26100-SP0
          kill_process_tree=True, потомков было 2, живых после: [], за 0.57 с
 [ OK ] V11  Свободное место на диске
          67.6 ГБ свободно на диске проекта
-[ OK ] V12  Сервер DocLens: старт, API, MIME, SSE (демо-режим)
+[ OK ] V12  Сервер FoliAnt: старт, API, MIME, SSE (демо-режим)
          v0.1.0; js MIME=text/javascript; SSE first='event: snapshot'; fts5=True
 [ OK ] V20  Ollama: /api/version
          http://127.0.0.1:11434: 0.40.11

@@ -1,11 +1,10 @@
 """Миграции схемы SQLite. Версия схемы = PRAGMA user_version = число применённых миграций.
 
-Каждый этап разработки ДОБАВЛЯЕТ новые элементы в конец списка MIGRATIONS
-(старые не редактируются).
+Новые миграции добавляются в конец списка MIGRATIONS; уже существующие не редактируются.
 """
 
 MIGRATIONS: list[str] = [
-    # --- M0: ядро ---------------------------------------------------------
+    # --- ядро ---------------------------------------------------------
     """
     CREATE TABLE settings (
         key        TEXT PRIMARY KEY,
@@ -62,7 +61,7 @@ MIGRATIONS: list[str] = [
         used REAL NOT NULL
     );
     """,
-    # --- M2: Docling ---------------------------------------------------------
+    # --- Docling ---------------------------------------------------------
     """
     CREATE TABLE docs (
         id                    INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -79,7 +78,7 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_docs_src ON docs(src_path);
     """,
-    # --- M3: полный скан -----------------------------------------------------
+    # --- полный скан -----------------------------------------------------
     """
     CREATE TABLE scan_docs (
         task_id   TEXT NOT NULL,
@@ -138,7 +137,7 @@ MIGRATIONS: list[str] = [
         created    REAL
     );
     """,
-    # --- M4: индекс для RAG, гибрида и ключевого поиска ---------------------------
+    # --- индекс для RAG, гибрида и ключевого поиска ---------------------------
     """
     CREATE TABLE index_docs (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -170,7 +169,7 @@ MIGRATIONS: list[str] = [
     CREATE VIRTUAL TABLE chunks_fts USING fts5(stems, tokenize='unicode61 remove_diacritics 2');
     ALTER TABLE findings ADD COLUMN extra_json TEXT NOT NULL DEFAULT '{}';
     """,
-    # --- M6: шаблоны вопросов ----------------------------------------------------
+    # --- шаблоны вопросов ----------------------------------------------------
     """
     CREATE TABLE templates (
         id            INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,4 +1,4 @@
-"""Сравнение двух моделей (п. 8.6 ТЗ): одни и те же окна читают модель A, затем (после выгрузки A) модель B.
+"""Сравнение двух моделей: одни и те же окна читают модель A, затем (после выгрузки A) модель B.
 
 Каждый прогон — обычный `ScanRun` со своим ключом результатов `<id>:A` / `<id>:B`; выборка окон выбирается один раз и сохраняется
 в контрольной точке, поэтому продолжение после остановки читает те же окна и не повторяет готовые.
@@ -68,7 +68,7 @@ def compare_kind(ollama, db, docling=None) -> TaskKind:
                 t0 = time.monotonic()
                 await run.scan_jobs(by_doc)
                 await run.finish(files, time.monotonic() - t0)
-                if run is a and opt["unload_between"]:       # на 8 ГБ две модели вместе не помещаются (п. 8.6)
+                if run is a and opt["unload_between"]:       # на 8 ГБ две модели вместе не помещаются
                     try:
                         await ollama.client.unload(llm_a)
                     except OllamaError:

@@ -1,4 +1,4 @@
-// Данные и действия раздела «Поиск» (полный скан, этап M3).
+// Данные и действия раздела «Поиск» (полный скан, RAG, гибрид, сравнение).
 import { state, setState, toast } from './store.js';
 import { get, post, put } from './api.js';
 

@@ -19,7 +19,7 @@ def live(tmp_path):
     srv = ServerThread(cfg)
     srv.start()
     base = f"http://127.0.0.1:{srv.port}"
-    http = httpx.Client(base_url=base, headers={"X-DocLens-Token": cfg.token}, timeout=10)
+    http = httpx.Client(base_url=base, headers={"X-FoliAnt-Token": cfg.token}, timeout=10)
     yield srv, http
     http.close()
     srv.stop()
@@ -90,7 +90,7 @@ def test_idle_watcher_waits_while_task_is_running(tmp_path):
     cfg = AppConfig(data_dir=tmp_path / "d", idle_exit_s=1, dev=True)
     srv = ServerThread(cfg)
     srv.start()
-    http = httpx.Client(base_url=f"http://127.0.0.1:{srv.port}", headers={"X-DocLens-Token": cfg.token}, timeout=10)
+    http = httpx.Client(base_url=f"http://127.0.0.1:{srv.port}", headers={"X-FoliAnt-Token": cfg.token}, timeout=10)
     http.post("/api/tasks", json={"kind": "demo.fake", "params": {"steps": 10, "step_seconds": 0.35}})
     time.sleep(2.5)
     assert srv.alive                                       # задача идёт: не выходим

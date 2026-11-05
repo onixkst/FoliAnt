@@ -1,4 +1,4 @@
-"""Сервис Docling: интерпретатор, воркер, кэш возможностей, история скорости (п. 6 ТЗ)."""
+"""Сервис Docling: интерпретатор, воркер, кэш возможностей, история скорости."""
 from __future__ import annotations
 
 import json
@@ -120,7 +120,7 @@ class DoclingService:
         return await self.pool.acquire(py, self.worker_path(), self.env_extra(), log_cb)
 
     async def run_check(self, log_cb=lambda level, msg: None) -> dict[str, Any]:
-        """Чек-лист установки (п. 6.1). Запускает воркер выбранным интерпретатором (первый запуск — до минуты)."""
+        """Чек-лист установки. Запускает воркер выбранным интерпретатором (первый запуск — до минуты)."""
         w = await self.acquire(log_cb)
         try:
             ev = await w.check(self.artifacts_path())
@@ -141,7 +141,7 @@ class DoclingService:
         return {"items": ev.get("items", []), "capabilities": caps}
 
     async def run_trial(self, log_cb=lambda level, msg: None) -> dict[str, Any]:
-        """Пробная инициализация (п. 6.1): создать конвертер и загрузить модели в офлайн-режиме."""
+        """Пробная инициализация: создать конвертер и загрузить модели в офлайн-режиме."""
         w = await self.acquire(log_cb)
         try:
             await w.init(self.pipeline_options())

@@ -1,4 +1,4 @@
-"""M6: история (фильтры, очистка, повтор), экспорт md/xlsx, шаблоны вопросов, профили, диагностика."""
+"""История (фильтры, очистка, повтор), экспорт md/xlsx, шаблоны вопросов, профили, диагностика."""
 from __future__ import annotations
 
 import json
@@ -288,7 +288,7 @@ def test_profile_export_import_roundtrip_between_machines(sc, tmp_path):
     p = sc.post("/api/profiles", json={"name": "Мой: ПК?", "label": "Ноут"}).json()["profile"]
     ex = sc.post(f"/api/profiles/{p['id']}/export", json={"include_paths": False}).json()
     body_ = json.loads(Path(ex["path"]).read_text(encoding="utf-8"))
-    assert body_["format"] == "doclens-profile" and body_["hardware_label"] == "Ноут" and "docling.output_dir" not in body_["settings"]
+    assert body_["format"] == "foliant-profile" and body_["hardware_label"] == "Ноут" and "docling.output_dir" not in body_["settings"]
     assert ":" not in ex["name"] and "?" not in ex["name"]                                                           # имя файла безопасно для Windows
     sc.delete(f"/api/profiles/{p['id']}")
     r = sc.post("/api/profiles/import", json={"path": ex["path"]})
@@ -306,7 +306,7 @@ def test_profile_export_import_roundtrip_between_machines(sc, tmp_path):
 
 def test_profile_import_skips_unknown_and_invalid_settings(sc, tmp_path):
     f = tmp_path / "p.json"
-    f.write_text(json.dumps({"format": "doclens-profile", "version": 1, "name": "чужой", "app_version": "9.9.9",
+    f.write_text(json.dumps({"format": "foliant-profile", "version": 1, "name": "чужой", "app_version": "9.9.9",
                              "settings": {"ui.theme": "dark", "ui.font_size": "huge", "no.such.setting": 1, "tasks.eta_window": 99999}}), encoding="utf-8")
     r = sc.post("/api/profiles/import", json={"path": str(f)}).json()
     assert {s["key"]: s["reason"] for s in r["skipped"]} == {"ui.font_size": "bad_option", "no.such.setting": "unknown_key", "tasks.eta_window": "out_of_range"}
@@ -317,7 +317,7 @@ def test_profile_import_skips_unknown_and_invalid_settings(sc, tmp_path):
 
 def test_profile_suggestion_only_for_first_run_with_a_gpu(sc, monkeypatch):
     import app.api.library_api as lib
-    assert sc.get("/api/profiles/suggest").json() == {"suggest": False}                               # в облаке нет nvidia-smi
+    assert sc.get("/api/profiles/suggest").json() == {"suggest": False}                               # в тестовой среде нет nvidia-smi
     async def gpu(s):
         return "NVIDIA GeForce RTX 4060"
     monkeypatch.setattr(lib, "_gpu_name", gpu)
@@ -345,7 +345,7 @@ def test_diagnostics_report_has_environment_sections_without_document_content(sc
 
 def test_diagnostics_save_and_licenses(sc):
     r = sc.post("/api/diagnostics/save").json()
-    assert Path(r["path"]).read_text(encoding="utf-8").startswith("# DocLens") and r["path"].endswith(".txt")
+    assert Path(r["path"]).read_text(encoding="utf-8").startswith("# FoliAnt") and r["path"].endswith(".txt")
     lic = sc.get("/api/system/licenses").json()
     assert any(c["name"].startswith("pdf.js") and c["license"] == "Apache-2.0" for c in lic["components"]) and len(lic["components"]) >= 10
 

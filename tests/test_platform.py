@@ -165,7 +165,7 @@ def test_normalize_drive_letter_and_quotes():
 
 
 def test_pure_windows_path_semantics_used_by_naming():
-    # опора для M2: D:\docs\a\b.pdf → a__b.md считается по относительным частям
+    # D:\docs\a\b.pdf → a__b.md считается по относительным частям
     rel = PureWindowsPath(r"D:\docs\a\b.pdf").relative_to(PureWindowsPath(r"D:\docs")).with_suffix("")
     assert "__".join(rel.parts) == "a__b"
 
@@ -249,3 +249,49 @@ def test_breakaway_flag_only_on_request(as_windows, monkeypatch):
     monkeypatch.setattr(subprocess, "STARTUPINFO", type("SI", (), {"dwFlags": 0, "wShowWindow": 1}), raising=False)
     assert not pw.hidden_popen_kwargs()["creationflags"] & pw.CREATE_BREAKAWAY_FROM_JOB
     assert pw.hidden_popen_kwargs(breakaway=True)["creationflags"] & pw.CREATE_BREAKAWAY_FROM_JOB
+
+
+# --------------------------- значок приложения ---------------------------
+class FakeUser32:
+    def __init__(self, hwnd=77):
+        self.hwnd, self.sent, self.loaded = hwnd, [], []
+
+    def FindWindowW(self, cls, title):
+        self.title = title
+        return self.hwnd
+
+    def LoadImageW(self, inst, path, kind, w, h, flags):
+        self.loaded.append((path, w, h))
+        return 1000 + w
+
+    def SendMessageW(self, hwnd, msg, wparam, lparam):
+        self.sent.append((hwnd, msg, wparam, lparam))
+
+
+def test_set_window_icon_sends_small_and_big_icons(tmp_path):
+    ico = tmp_path / "icon.ico"
+    ico.write_bytes(b"ico")
+    u = FakeUser32()
+    assert pw.set_window_icon(ico, title="FoliAnt", user32=u) is True
+    assert u.title == "FoliAnt" and [(w, h) for _, w, h in u.loaded] == [(16, 16), (32, 32)]
+    assert u.sent == [(77, pw.WM_SETICON, pw.ICON_SMALL, 1016), (77, pw.WM_SETICON, pw.ICON_BIG, 1032)]
+
+
+def test_set_window_icon_prefers_the_handle_and_fails_quietly(tmp_path):
+    ico = tmp_path / "icon.ico"
+    ico.write_bytes(b"ico")
+    u = FakeUser32()
+    assert pw.set_window_icon(ico, hwnd=5, title="x", user32=u) and not hasattr(u, "title") and u.sent[0][0] == 5
+    assert pw.set_window_icon(tmp_path / "нет.ico", hwnd=5, user32=FakeUser32()) is False          # нет файла
+    assert pw.set_window_icon(ico, user32=FakeUser32(hwnd=0), title="x") is False                  # окно не найдено
+    assert pw.set_window_icon(ico, hwnd=5) is False or pw.is_windows()                   # не Windows — ничего не делаем
+
+
+def test_set_app_user_model_id():
+    class Shell:
+        def SetCurrentProcessExplicitAppUserModelID(self, app_id):
+            self.app_id = app_id
+            return 0
+    shell = Shell()
+    assert pw.set_app_user_model_id("FoliAnt.App", shell32=shell) is True and shell.app_id == "FoliAnt.App"
+    assert pw.set_app_user_model_id("x", shell32=object()) is False

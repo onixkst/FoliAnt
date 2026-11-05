@@ -1,4 +1,4 @@
-"""Профили настроек (п. 12 ТЗ): сохранить / загрузить / дублировать / удалить, экспорт и импорт `.json`, метка ПК."""
+"""Профили настроек: сохранить / загрузить / дублировать / удалить, экспорт и импорт `.json`, метка ПК."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,7 @@ from . import __version__
 from .core.db import Database, dumps, loads
 from .core.settings import BY_KEY, SettingError, SettingsStore, coerce
 
-FORMAT = "doclens-profile"
+FORMAT = "foliant-profile"
 VERSION = 1
 # Пути и прочее, что привязано к конкретному ПК: исключается чекбоксом «Не переносить пути»
 PATH_KEYS = frozenset({"ollama.exe", "docling.python", "docling.artifacts_path", "docling.output_dir", "docling.worker",

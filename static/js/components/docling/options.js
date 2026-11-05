@@ -1,4 +1,4 @@
-// Настройки конвертации (п. 6.2 ТЗ): строятся по спецификации и интроспекции версии Docling.
+// Настройки конвертации: строятся по спецификации и интроспекции версии Docling.
 import { html, useState } from '../../lib.js';
 import { useStore } from '../../store.js';
 import { t, has } from '../../i18n.js';

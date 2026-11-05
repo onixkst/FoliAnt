@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-log = logging.getLogger("doclens.window")
+log = logging.getLogger("foliant.window")
 
 CHOICES = ("quit", "background")   # полный выход | окно закрыто, программа работает в фоне
 

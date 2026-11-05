@@ -1,4 +1,4 @@
-"""Поиск интерпретатора Python с Docling (п. 6.1 ТЗ: «по умолчанию автопоиск»)."""
+"""Поиск интерпретатора Python с Docling (по умолчанию — автопоиск)."""
 from __future__ import annotations
 
 import os

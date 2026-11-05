@@ -1,4 +1,4 @@
-"""M4: индекс, RAG, гибрид и «точные слова» на заглушке Ollama."""
+"""Индекс, RAG, гибрид и «точные слова» на заглушке Ollama."""
 from __future__ import annotations
 
 import time

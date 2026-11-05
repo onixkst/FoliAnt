@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Проверка: у всех зависимостей программы есть готовые колёса под Windows (компилировать на ПК не придётся).
 
-  python tools/check_wheels.py                      # Python 3.12 (как на ваших ПК)
-  python tools/check_wheels.py --python 3.11 3.12
+  python tools/check_wheels.py                      # версия Python из файла PYTHON_VERSION
+  python tools/check_wheels.py --python 3.12 3.13
 
-Запускается где угодно с доступом к PyPI (в облаке тоже). Ничего не устанавливает: `pip download` во временную папку.
+Запускается где угодно с доступом к PyPI. Ничего не устанавливает: `pip download` во временную папку.
 Маркеры окружения (`sys_platform == "win32"`) pip вычисляет по ТЕКУЩЕЙ ОС, поэтому Windows-зависимости
 перечислены отдельно (WIN_EXTRAS) и скачиваются с --no-deps.
 """
@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Callable
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from app.config import target_python_version  # noqa: E402
 # Зависимости, которые pip на не-Windows сам не подтянет (цепочка pywebview + colorama для click)
 WIN_EXTRAS = ["pywebview", "pythonnet", "clr_loader", "cffi", "pycparser", "bottle", "typing_extensions", "colorama"]
 # Чисто питоновские пакеты без колеса: собираются в колесо на машине сборки (`pip wheel`), компилятор не нужен
@@ -72,14 +74,15 @@ def check(py_versions: list[str], requirements: Path, run: Callable[..., subproc
                           "-d", str(dest), "-q", "--disable-pip-version-check", pkg], capture_output=True, text=True)
                 has_sdist = bool(list(dest.glob(f"{pkg}*.tar.gz")) or list(dest.glob(f"{pkg}*.zip")))
                 rows.append({"python": ver, "group": f"Windows: {pkg}", "ok": has_sdist, "files": None,
-                             "detail": "колеса нет, есть sdist: build_portable соберёт колесо (чистый Python)" if has_sdist
+                             "detail": "колеса нет, есть sdist: build_portable.py соберёт колесо (чистый Python)" if has_sdist
                              else (r2.stderr or "").strip()[-200:]})
     return rows
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--python", nargs="+", default=["3.12"], help="целевые версии Python (по умолчанию 3.12)")
+    default_python = ".".join(target_python_version().split(".")[:2])
+    ap.add_argument("--python", nargs="+", default=[default_python], help=f"целевые версии Python (по умолчанию {default_python} из PYTHON_VERSION)")
     ap.add_argument("--requirements", type=Path, default=ROOT / "requirements.txt")
     a = ap.parse_args(argv)
     rows = check(a.python, a.requirements)

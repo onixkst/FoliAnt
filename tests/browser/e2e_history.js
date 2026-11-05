@@ -1,5 +1,5 @@
-// Сквозная проверка M6 в демо-режиме: шаблоны → запуск → экспорт → история (повтор, очистка) → профили → диагностика.
-// node tests/browser/e2e_m6.js "<url>" "<папка со скриншотами>" "<папка для импорта профиля>"
+// Сквозная проверка в демо-режиме: шаблоны → запуск → экспорт → история (повтор, очистка) → профили → диагностика.
+// node tests/browser/e2e_history.js "<url>" "<папка со скриншотами>" "<папка для импорта профиля>"
 const { chromium } = require('playwright');
 const path = require('path');
 const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
@@ -95,7 +95,7 @@ let step = 'start';
 
     const critical = problems.filter((p) => !/favicon|DevTools|deprecat/i.test(p));
     assert(critical.length === 0, 'ошибки консоли/сети:\n' + critical.join('\n'));
-    console.log('E2E M6 OK');
+    console.log('E2E history OK');
   } catch (e) {
     console.error(`FAIL на шаге «${step}»: ${e.message}`);
     if (problems.length) console.error('console:\n' + problems.join('\n'));

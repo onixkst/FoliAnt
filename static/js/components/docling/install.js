@@ -1,4 +1,4 @@
-// Установка Docling: чек-лист (п. 6.1 ТЗ), пробная офлайн-инициализация, пути.
+// Установка Docling: чек-лист, пробная офлайн-инициализация, пути.
 import { html, useState, useEffect } from '../../lib.js';
 import { useStore, toast } from '../../store.js';
 import { t, has } from '../../i18n.js';

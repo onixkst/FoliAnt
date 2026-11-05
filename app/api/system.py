@@ -20,7 +20,7 @@ router = APIRouter()
 async def ping(request: Request):
     """Без авторизации: нужен второму запуску, чтобы найти живой экземпляр."""
     cfg = svc(request).cfg
-    return {"app": "doclens", "version": __version__, "instance": cfg.instance_id}
+    return {"app": "foliant", "version": __version__, "instance": cfg.instance_id}
 
 
 @router.get("/system/info")
@@ -82,7 +82,7 @@ async def events(request: Request):
 
 
 def _label_children(s) -> list[dict]:
-    """Процессы программы и их потребление ОЗУ: сама DocLens, воркер Docling, Ollama (если запущена программой), окно WebView."""
+    """Процессы программы и их потребление ОЗУ: сама FoliAnt, воркер Docling, Ollama (если запущена программой), окно WebView."""
     import os
 
     import psutil
@@ -119,7 +119,7 @@ def _label_children(s) -> list[dict]:
 
 @router.get("/system/memory")
 async def system_memory(request: Request):
-    """Кто занимает память: процессы программы + модели, загруженные в Ollama (п. «освободить память»)."""
+    """Кто занимает память: процессы программы + модели, загруженные в Ollama."""
     s = svc(request)
     rows = await asyncio.to_thread(_label_children, s)
     try:

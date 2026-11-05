@@ -57,7 +57,7 @@ export function Sidebar() {
     put('/settings', { values: { 'ui.sidebar_collapsed': !collapsed } }).catch(() => {});
   };
   return html`<aside class=${`sidebar${collapsed ? ' collapsed' : ''}`}>
-    <div class="brand"><span class="logo" aria-hidden="true">◎</span><span class="brand-name">DocLens</span>
+    <div class="brand"><img class="logo" src="/img/logo.svg" alt="" width="28" height="28" /><span class="brand-name">FoliAnt</span>
       ${sys.demo ? html`<span class="demo-badge" title=${t('demo.hint')}>${t('demo.badge')}</span>` : null}</div>
     <nav aria-label=${t('nav.main')}>
       <ul>${items.map(([page, icon]) => html`<li><a href=${`#/${page}`} class=${route.page === page ? 'active' : ''}

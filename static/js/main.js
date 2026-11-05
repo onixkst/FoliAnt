@@ -44,7 +44,7 @@ function App() {
   useStore((s) => s.settings['ui.font_size']);
   useStore((s) => s.rev);
   useEffect(applyUi, [sys, state.settings['ui.animations'], state.settings['ui.font_size']]);
-  useEffect(() => { document.title = `DocLens${state.sys.demo ? ' · ' + t('demo.badge') : ''}`; }, [state.rev]);
+  useEffect(() => { document.title = `FoliAnt${state.sys.demo ? ' · ' + t('demo.badge') : ''}`; }, [state.rev]);
   const Page = route.page === 'task' ? null : (PAGES[route.page] || SearchPage);
   return html`<div class="app">
     <${Sidebar} />
@@ -74,5 +74,5 @@ async function boot() {
 
 boot().catch((e) => {
   console.error(e);
-  document.getElementById('app').textContent = `DocLens: ${e.message}`;
+  document.getElementById('app').textContent = `FoliAnt: ${e.message}`;
 });

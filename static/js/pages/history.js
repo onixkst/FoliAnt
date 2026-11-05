@@ -1,4 +1,4 @@
-// История запусков (п. 10 ТЗ): фильтры, повтор с теми же настройками, продолжение, экспорт, очистка.
+// История запусков: фильтры, повтор с теми же настройками, продолжение, экспорт, очистка.
 import { html, useState, useEffect, useMemo } from '../lib.js';
 import { useStore, setState, state, toast } from '../store.js';
 import { t } from '../i18n.js';

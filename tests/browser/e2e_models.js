@@ -1,5 +1,5 @@
 // Сквозная проверка раздела «Модели» в headless-Chromium (демо-режим: заглушка Ollama, без nvidia-smi).
-// node tests/browser/e2e_m1.js "<url с токеном>" "<адрес заглушки Ollama>"
+// node tests/browser/e2e_models.js "<url с токеном>" "<адрес заглушки Ollama>"
 const { chromium } = require('playwright');
 const fail = (msg) => { console.error('FAIL: ' + msg); process.exitCode = 1; };
 const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
@@ -31,7 +31,7 @@ let step = 'start';
 
     step = 'видеокарта не определена';
     // видеокарта не определена → ручной ввод VRAM
-    assert(/Видеокарта не определена/.test(await text('.gpu-row, .card:has(h2:has-text("Видеокарта"))')), 'GPU не определена в облаке');
+    assert(/Видеокарта не определена/.test(await text('.gpu-row, .card:has(h2:has-text("Видеокарта"))')), 'GPU не определена');
     await page.fill('input.narrow', '8');
     await page.press('input.narrow', 'Tab');
 
@@ -106,5 +106,5 @@ let step = 'start';
   await browser.close();
   const uniq = [...new Set(problems)];
   if (uniq.length) fail('консоль браузера: ' + uniq.join(' | '));
-  if (!process.exitCode) console.log('E2E M1 OK');
+  if (!process.exitCode) console.log('E2E models OK');
 })();

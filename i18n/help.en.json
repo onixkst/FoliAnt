@@ -412,8 +412,8 @@
     "title": "Search mode",
     "what": "How the answer is found: “Full scan” reads every window of every selected document, “RAG” picks similar fragments by embeddings, “Hybrid” reads only windows around suspicious places.",
     "more": "Full scan is the most reliable: nothing is skipped, but it is the slowest (time grows with the document volume).",
-    "less": "RAG and Hybrid are faster but may miss a needed fragment if it was not selected. They arrive in the next stage.",
-    "recommend": "Full scan for a precise answer over a small set; Hybrid for large archives (after M4).",
+    "less": "RAG and Hybrid are faster but may miss a needed fragment if it was not selected.",
+    "recommend": "Full scan for a precise answer over a small set; Hybrid for large archives.",
     "when": "Choose full scan when you must be sure all the text was taken into account."
   },
   "search_scope": {
@@ -558,7 +558,7 @@
   },
   "memory_use": {
     "title": "Memory: who uses what",
-    "what": "The table shows RAM of the program's processes: the DocLens server, the Docling worker (layout and OCR models — usually 3–6 GB RAM plus VRAM), Ollama if the program started it, and the WebView window. Task Manager groups all of them under one “DocLens” name.",
+    "what": "The table shows RAM of the program's processes: the FoliAnt server, the Docling worker (layout and OCR models — usually 3–6 GB RAM plus VRAM), Ollama if the program started it, and the WebView window. Task Manager groups all of them under one “FoliAnt” name.",
     "more": "After a conversion the Docling worker stays in memory (setting “Keep the worker…”) so the next conversion starts at once.",
     "less": "Fewer minutes free the memory sooner, but every new conversion reloads the models (tens of seconds).",
     "recommend": "2–3 minutes. Before a search the program closes an idle Docling worker itself, and after a search it unloads the model from Ollama.",

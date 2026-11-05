@@ -1,4 +1,4 @@
-"""Задачи Docling: конвертация порциями страниц и переделка страниц с принудительным OCR (п. 6.4–6.6 ТЗ)."""
+"""Задачи Docling: конвертация порциями страниц и переделка страниц с принудительным OCR."""
 from __future__ import annotations
 
 import asyncio
@@ -26,7 +26,7 @@ def _log_cb(ctx: TaskContext):
 
 
 async def _unload_ollama(svc, ctx: TaskContext, opts: dict[str, Any], caps: dict[str, Any] | None) -> None:
-    """Docling на GPU и модель Ollama в VRAM мешают друг другу: выгружаем модели перед конвертацией (п. 6.2 ТЗ)."""
+    """Docling на GPU и модель Ollama в VRAM мешают друг другу: выгружаем модели перед конвертацией."""
     device_gpu = opts.get("device") in ("auto", "cuda") and bool(((caps or {}).get("torch") or {}).get("cuda"))
     if not device_gpu:
         return
@@ -258,7 +258,7 @@ def convert_kind(svc) -> TaskKind:
 
 
 def redo_kind(svc) -> TaskKind:
-    """Переделать выбранные страницы с принудительным OCR и подменить в .md только секции этих страниц (п. 6.6 ТЗ)."""
+    """Переделать выбранные страницы с принудительным OCR и подменить в .md только секции этих страниц."""
     async def run(ctx: TaskContext) -> None:
         p = ctx.params
         doc = svc.store.get(int(p["doc_id"]))

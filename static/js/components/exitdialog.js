@@ -12,7 +12,7 @@ export function openExitDialog() { setState({ exitDialog: true }); }
 
 // Слушаем запрос из pywebview: пользователь нажал × окна (Python отменил закрытие и просит показать диалог).
 export function installExitRequestListener() {
-  window.addEventListener('doclens-exit-request', openExitDialog);
+  window.addEventListener('foliant-exit-request', openExitDialog);
 }
 
 async function perform(action, remember) {
@@ -27,7 +27,7 @@ async function perform(action, remember) {
     else { const r = await post('/app/exit', { action }); closed = Boolean(r.closed); }
   } catch { /* сервер мог уже остановиться — это нормально для quit */ }
   setState({ exitDialog: false, exited: action === 'quit' ? 'quit' : 'background', exitClosed: closed });
-  if (action === 'quit') window.dispatchEvent(new CustomEvent('doclens-stop-events'));
+  if (action === 'quit') window.dispatchEvent(new CustomEvent('foliant-stop-events'));
   // вкладку можно закрыть скриптом только если её открыли скриптом; иначе браузер ругается в консоль
   if (!closed && (window.opener || history.length <= 1)) { try { window.close(); } catch { /* нельзя */ } }
 }

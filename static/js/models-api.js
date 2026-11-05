@@ -1,4 +1,4 @@
-// Загрузка данных раздела «Модели» и общие действия (используются и страницей поиска в M3).
+// Загрузка данных раздела «Модели» и общие действия (используются и страницей поиска).
 import { state, setState, toast } from './store.js';
 import { get, post, put, ApiError } from './api.js';
 
@@ -75,7 +75,7 @@ export async function applyFix(fix) {
   } else if (fix.kind === 'unload_models') {
     await unloadModels(null);
   } else if (fix.kind === 'build_index') {
-    window.dispatchEvent(new Event('doclens-build-index'));
+    window.dispatchEvent(new Event('foliant-build-index'));
   } else if (fix.kind === 'open_page') {
     location.hash = `#/${fix.page}`;
   }

@@ -1,4 +1,4 @@
-// Карточка задачи (п. 4.1): три режима детализации, ETA, управление, журнал.
+// Карточка задачи: три режима детализации, ETA, управление, журнал.
 import { html, useState, useEffect, useRef, useMemo } from '../lib.js';
 import { useStore, setState, state } from '../store.js';
 import { t, tn, has, getLang } from '../i18n.js';

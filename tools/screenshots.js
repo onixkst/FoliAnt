@@ -1,6 +1,6 @@
 // Скриншоты интерфейса и проверка консоли браузера (CSP, ошибки JS). Запуск:
 //   node tools/screenshots.js "<url с токеном>" reports/screens
-// Требует Node и Playwright (в облачной среде уже установлены).
+// Требует Node и Playwright.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');

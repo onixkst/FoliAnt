@@ -1,4 +1,4 @@
-// Запасной просмотр: фрагмент Markdown с номером страницы (нет PDF-исходника или формат не PDF) — п. 9.4 ТЗ.
+// Запасной просмотр: фрагмент Markdown с номером страницы (нет PDF-исходника или формат не PDF).
 import { html, useEffect, useState } from '../lib.js';
 import { t } from '../i18n.js';
 import { get } from '../api.js';

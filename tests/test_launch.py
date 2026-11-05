@@ -161,7 +161,7 @@ def test_run_webview_and_dialog_api_detection(monkeypatch, tmp_path, new_api, ex
     wv = make_fake_webview(new_api)
     monkeypatch.setitem(sys.modules, "webview", wv)
     api = desktop.DesktopApi()
-    assert desktop.run_webview("http://127.0.0.1:1/?token=t", "DocLens", tmp_path / "wv", api=api) is True
+    assert desktop.run_webview("http://127.0.0.1:1/?token=t", "FoliAnt", tmp_path / "wv", api=api) is True
     assert wv.created["min_size"] == (1100, 700) and wv.created["js_api"] is api
     assert wv.calls["start"]["private_mode"] is False and wv.calls["start"]["storage_path"] == str(tmp_path / "wv")
     assert api.pick_files(["pdf", "md"]) == ["/a.pdf", "/b.pdf"]
@@ -245,10 +245,10 @@ def test_start_py_end_to_end_no_window_idle_exit(tmp_path):
         assert url.startswith("http://127.0.0.1:") and "token=" in url
         port = url.split(":")[2].split("/")[0]
         token = url.split("token=")[1]
-        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/system/info", headers={"X-DocLens-Token": token})
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/system/info", headers={"X-FoliAnt-Token": token})
         info = json.load(urllib.request.urlopen(req, timeout=5))
         assert info["demo"] is True
-        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/ollama/status", headers={"X-DocLens-Token": token})
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/ollama/status", headers={"X-FoliAnt-Token": token})
         assert json.load(urllib.request.urlopen(req, timeout=5))["state"] == "connected"   # демо поднял заглушку
         assert proc.wait(timeout=20) == 0
     finally:
@@ -256,3 +256,22 @@ def test_start_py_end_to_end_no_window_idle_exit(tmp_path):
             proc.kill()
     assert (tmp_path / "данные с кириллицей" / "logs" / "start.log").exists()
     assert not (tmp_path / "данные с кириллицей" / "instance.json").exists()   # lock убран при выходе
+
+
+# --------------------------- значок окна ---------------------------
+def test_webview_window_gets_the_application_icon(monkeypatch, tmp_path):
+    wv = make_fake_webview(True)
+    seen = {}
+    monkeypatch.setitem(sys.modules, "webview", wv)
+    monkeypatch.setattr(desktop.platform_win, "set_window_icon", lambda icon, **kw: seen.update(icon=icon, **kw) or True)
+    icon = tmp_path / "icon.ico"
+    api = desktop.DesktopApi(icon=icon, title="FoliAnt")
+    assert desktop.run_webview("http://x", "FoliAnt", tmp_path / "w", api=api, icon=icon) is True
+    api._on_loaded()
+    assert seen == {"icon": icon, "hwnd": None, "title": "FoliAnt"}
+
+
+def test_app_config_points_to_the_packaged_icon(tmp_path):
+    cfg = AppConfig(data_dir=tmp_path)
+    assert cfg.icon_path.is_file() and cfg.icon_path.read_bytes()[:4] == b"\x00\x00\x01\x00"      # заголовок ICO
+    assert (cfg.static_dir / "img" / "logo.svg").is_file() and (cfg.static_dir / "img" / "icon.png").is_file()

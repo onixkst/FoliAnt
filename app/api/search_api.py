@@ -1,4 +1,4 @@
-"""API раздела «Поиск» (этап M3: полный скан) и источников для просмотрщика PDF (п. 8–9 ТЗ)."""
+"""API раздела «Поиск» (полный скан, RAG, гибрид, сравнение) и источников для просмотрщика PDF."""
 from __future__ import annotations
 
 import asyncio
@@ -174,7 +174,7 @@ async def _compare_part(request: Request, s, body: ScanBody, r: dict[str, Any], 
 
 @router.post("/search/plan")
 async def search_plan(request: Request, body: ScanBody):
-    """Сводка перед запуском (п. 8.1): число файлов и окон, оценка времени, предупреждения, состояние индекса."""
+    """Сводка перед запуском: число файлов и окон, оценка времени, предупреждения, состояние индекса."""
     s = svc(request)
     mode = body.mode if body.mode in MODES else "scan"
     r = _resolve(s, body)
@@ -468,7 +468,7 @@ async def viewer_md(request: Request, md: str, page: int | None = None, start: i
             "truncated": False}
 
 
-# --- сравнение двух моделей (п. 8.6) -------------------------------------------------------------------
+# --- сравнение двух моделей -------------------------------------------------------------------
 @router.post("/search/compare", status_code=201)
 async def search_compare(request: Request, body: ScanBody):
     s = svc(request)

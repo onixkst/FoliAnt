@@ -1,4 +1,4 @@
-// Выбор источника и список файлов к обработке (п. 6.3 ТЗ).
+// Выбор источника и список файлов к обработке.
 import { html, useState, useEffect, useRef } from '../../lib.js';
 import { useStore } from '../../store.js';
 import { t, tn } from '../../i18n.js';

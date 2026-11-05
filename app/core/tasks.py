@@ -1,4 +1,4 @@
-"""Общий движок задач (п. 3–4 ТЗ).
+"""Общий движок задач.
 
 Любой длительный процесс — задача: `async def runner(ctx: TaskContext)`.
 Движок даёт очередь («одна тяжёлая за раз»), паузу на границе шага, отмену,
@@ -233,7 +233,7 @@ class TaskContext:
         self._m._log(self._rt, level if level in LOG_LEVELS else "info", message)
 
     def warn(self, code: str, level: str = "warn", **params: Any) -> None:
-        """Предупреждение из каталога п. 11 (тексты — в i18n `warn.<CODE>.*`)."""
+        """Предупреждение из каталога (тексты — в i18n `warn.<CODE>.*`)."""
         w = {"code": code, "level": level, "params": params, "ts": time.time()}
         self._rt.warnings.append(w)
         self._m.bus.publish("task.warning", {"id": self._rt.id, "warning": w})

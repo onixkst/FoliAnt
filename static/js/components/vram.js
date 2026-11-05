@@ -1,4 +1,4 @@
-// Оценка VRAM (п. 5.5 ТЗ): светофор, разбивка «веса / KV-кэш / запас», сверка с фактом из /api/ps.
+// Оценка VRAM: светофор, разбивка «веса / KV-кэш / запас», сверка с фактом из /api/ps.
 import { html } from '../lib.js';
 import { t } from '../i18n.js';
 import { TrafficLight, HelpButton } from './common.js';

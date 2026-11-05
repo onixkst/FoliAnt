@@ -1,4 +1,4 @@
-// Результаты полного скана (п. 9 ТЗ): итог, предупреждения, три вида находок, просмотрщик источника.
+// Результаты полного скана: итог, предупреждения, три вида находок, просмотрщик источника.
 import { html, useEffect, useMemo, useState } from '../lib.js';
 import { useStore, state, toast } from '../store.js';
 import { t, tn } from '../i18n.js';
@@ -64,7 +64,7 @@ function FinalAnswer({ id, res, linked, open }) {
   </section>`;
 }
 
-// --- Баннер предупреждений (п. 9.3) ------------------------------------------------------------------
+// --- Баннер предупреждений ------------------------------------------------------------------
 function Banner({ id, task, res }) {
   const trunc = res.windows.truncated.length;
   const errs = res.windows.errors.length;

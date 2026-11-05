@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Поддельный воркер Docling по протоколу приложения E ТЗ (JSON-lines по stdin/stdout).
+"""Поддельный воркер Docling по протоколу воркера (JSON-lines по stdin/stdout).
 
 Только стандартная библиотека (pypdfium2 используется, если установлен, для реального текста PDF).
 stdout — ТОЛЬКО JSON-строки; журнал библиотек — в stderr.

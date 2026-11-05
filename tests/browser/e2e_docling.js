@@ -1,6 +1,6 @@
 // Сквозная проверка раздела «Docling» в демо-режиме (заглушка воркера): чек-лист, список файлов, настройки, конвертация,
 // отчёт качества, «отметить как нормальную», «переделать страницы с принудительным OCR».
-// node tests/browser/e2e_m2.js "<url>" "<папка с PDF>"
+// node tests/browser/e2e_docling.js "<url>" "<папка с PDF>"
 const { chromium } = require('playwright');
 const fail = (msg) => { console.error('FAIL: ' + msg); process.exitCode = 1; };
 const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
@@ -105,5 +105,5 @@ let step = 'start';
   await browser.close();
   const uniq = [...new Set(problems)];
   if (uniq.length) fail('консоль браузера: ' + uniq.join(' | '));
-  if (!process.exitCode) console.log('E2E M2 OK');
+  if (!process.exitCode) console.log('E2E docling OK');
 })();

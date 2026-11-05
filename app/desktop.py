@@ -1,4 +1,4 @@
-"""Окно pywebview, нативные диалоги, перетаскивание файлов и выход (п. 1.1, 7.3–7.4 ТЗ).
+"""Окно pywebview, нативные диалоги, перетаскивание файлов и выход.
 
 API pywebview менялся между версиями (`webview.OPEN_DIALOG` → `webview.FileDialog.OPEN`), поэтому всё определяется
 feature-detection'ом. Реальная проверка — на ПК (VERIFY_ON_PC.md).
@@ -6,7 +6,7 @@ feature-detection'ом. Реальная проверка — на ПК (VERIFY_
 Перетаскивание: в pywebview (проверено по исходникам 6.2.1) полный путь файла НЕ виден из JS — он
 добавляется только к событию, которое получает Python-обработчик, подписанный через
 `window.dom.document.events.drop`. Поэтому обработчик живёт здесь и передаёт пути странице вызовом
-`window.__doclensDrop([...])`.
+`window.__foliantDrop([...])`.
 """
 from __future__ import annotations
 
@@ -19,9 +19,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from . import platform_win
 from .window import WindowControl
 
-log = logging.getLogger("doclens.desktop")
+log = logging.getLogger("foliant.desktop")
 ASK_REPEAT_S = 8.0     # повторный щелчок по × за это время = «закрыть только окно»
 
 
@@ -30,13 +31,15 @@ class DesktopApi:
 
     ВАЖНО: pywebview при каждой загрузке страницы обходит ВСЕ публичные атрибуты этого объекта (без `_` в начале)
     рекурсивно. Публичный атрибут с объектом окна тянет за собой граф WinForms/.NET — обход занимал 15–20 секунд в потоке
-    окна («DocLens (Not Responding)»). Поэтому всё служебное здесь приватное, а публичны только методы для JS:
+    окна («FoliAnt (Not Responding)»). Поэтому всё служебное здесь приватное, а публичны только методы для JS:
     ping, pick_files, pick_folder, exit (проверяется тестом).
     """
 
     def __init__(self, control: WindowControl | None = None, on_quit: Callable[[], None] | None = None,
-                 close_action: Callable[[], str] | None = None) -> None:
+                 close_action: Callable[[], str] | None = None, icon: Path | None = None, title: str | None = None) -> None:
         self._window: Any = None
+        self._icon = icon
+        self._title = title
         self._webview: Any = None
         self._control = control or WindowControl()
         self._on_quit = on_quit or (lambda: None)
@@ -117,13 +120,25 @@ class DesktopApi:
         return True
 
     def _ask_in_page(self) -> None:
-        self._window.evaluate_js("window.dispatchEvent(new CustomEvent('doclens-exit-request'))")
+        self._window.evaluate_js("window.dispatchEvent(new CustomEvent('foliant-exit-request'))")
 
     # --- перетаскивание файлов ---------------------------------------------------
+    def _apply_icon(self) -> None:
+        """Значок окна на Windows: pywebview сам его не выставляет."""
+        if self._icon is None:
+            return
+        try:
+            native = getattr(self._window, "native", None)
+            hwnd = int(native.Handle.ToInt64()) if native is not None else None
+        except Exception:  # noqa: BLE001 — нет дескриптора, окно найдётся по заголовку
+            hwnd = None
+        platform_win.set_window_icon(self._icon, hwnd=hwnd, title=self._title)
+
     def _on_loaded(self) -> None:
-        """Страница загружена: подписаться на drop на уровне документа (один раз)."""
+        """Страница загружена: выставить значок и подписаться на drop на уровне документа (один раз)."""
         if self._drop_registered:
             return
+        self._apply_icon()
         try:
             from webview.dom import DOMEventHandler  # type: ignore[import-not-found]
             self._window.dom.document.events.drop += DOMEventHandler(self._on_drop, True, False)
@@ -134,22 +149,23 @@ class DesktopApi:
     def _on_drop(self, event: dict[str, Any]) -> None:
         files = ((event.get("dataTransfer") or {}).get("files")) or []
         paths = [f["pywebviewFullPath"] for f in files if f.get("pywebviewFullPath")]
-        self._window.evaluate_js(f"window.__doclensDrop && window.__doclensDrop({json.dumps(paths)})")
+        self._window.evaluate_js(f"window.__foliantDrop && window.__foliantDrop({json.dumps(paths)})")
 
 
 def run_webview(url: str, title: str, storage_path: Path, *, width: int = 1280, height: int = 800,
                 min_size: tuple[int, int] = (1100, 700), debug: bool = False,
                 api: DesktopApi | None = None, control: WindowControl | None = None,
-                on_quit: Callable[[], None] | None = None, close_action: Callable[[], str] | None = None) -> bool:
+                on_quit: Callable[[], None] | None = None, close_action: Callable[[], str] | None = None,
+                icon: Path | None = None) -> bool:
     """Показать окно и дождаться закрытия. False — pywebview недоступен/не запустился."""
     try:
         import webview  # type: ignore[import-not-found]
     except Exception as exc:  # noqa: BLE001 — отсутствие пакета не ошибка, запасной режим
         log.info("pywebview недоступен: %r", exc)
-        print("DocLens: pywebview не установлен — окно откроется в режиме Edge/Chrome. "
+        print("FoliAnt: pywebview не установлен — окно откроется в режиме Edge/Chrome. "
               "Для окна приложения и перетаскивания файлов: python -m pip install -r requirements.txt")
         return False
-    api = api or DesktopApi(control, on_quit, close_action)
+    api = api or DesktopApi(control, on_quit, close_action, icon, title)
     try:
         window = webview.create_window(title, url, js_api=api, width=width, height=height, min_size=min_size)
         api._bind(webview, window)
@@ -157,6 +173,8 @@ def run_webview(url: str, title: str, storage_path: Path, *, width: int = 1280, 
         window.events.loaded += api._on_loaded
         storage_path.mkdir(parents=True, exist_ok=True)
         wanted = {"debug": debug, "private_mode": False, "storage_path": str(storage_path)}
+        if icon is not None:
+            wanted["icon"] = str(icon)          # используется только GTK/Qt-версиями pywebview
         accepted = set(inspect.signature(webview.start).parameters)
         webview.start(**{k: v for k, v in wanted.items() if k in accepted})
         api._control.detach()

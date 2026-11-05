@@ -1,4 +1,4 @@
-"""Таблица `docs`: связь .md ↔ исходник, настройки конвертации, отчёт качества (п. 6.7 ТЗ)."""
+"""Таблица `docs`: связь .md ↔ исходник, настройки конвертации, отчёт качества."""
 from __future__ import annotations
 
 import hashlib
@@ -82,7 +82,7 @@ class DocStore:
 
 
 def source_state(doc: dict[str, Any] | None, src_path: str, md_exists: bool, *, md_mtime: float | None = None) -> str:
-    """Состояние файла в списке к обработке (п. 6.3 ТЗ):
+    """Состояние файла в списке к обработке:
 
     new — .md ещё нет; done — готов (будет пропущен); changed — исходник изменился после конвертации;
     md_newer — .md правили вручную после конвертации (исходник не менялся).
@@ -108,7 +108,7 @@ def source_state(doc: dict[str, Any] | None, src_path: str, md_exists: bool, *, 
     return "done"
 
 
-# --- Привязка .md, созданных скриптом, к исходникам (п. 6.7) ---------------------------
+# --- Привязка .md, созданных скриптом, к исходникам ---------------------------
 def bind_legacy(store: DocStore, md_dir: Path, src_root: Path, *, template: str = naming.DEFAULT_TEMPLATE,
                 extensions: set[str] | None = None) -> dict[str, Any]:
     """Сопоставить .md без записей с файлами из `src_root` обратным способом: считаем имя для каждого исходника

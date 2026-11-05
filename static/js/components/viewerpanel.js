@@ -1,4 +1,4 @@
-// Панель просмотра источника справа от результатов (п. 9.4 ТЗ): PDF на нужной странице, иначе фрагмент Markdown.
+// Панель просмотра источника справа от результатов: PDF на нужной странице, иначе фрагмент Markdown.
 import { html, useEffect, useState } from '../lib.js';
 import { t } from '../i18n.js';
 import { get } from '../api.js';

@@ -1,4 +1,4 @@
-"""Параметры полного скана (п. 8.2 ТЗ): значения по умолчанию, диапазоны, проверка. Хранятся в настройке `scan.options`."""
+"""Параметры полного скана: значения по умолчанию, диапазоны, проверка. Хранятся в настройке `scan.options`."""
 from __future__ import annotations
 
 from typing import Any
@@ -93,7 +93,7 @@ def validate(opts: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def apply_preset(opts: dict[str, Any], search: dict[str, Any]) -> dict[str, Any]:
-    """Применить часть `search` пресета (window_size / overlap) — режим пресета в M3 не меняется."""
+    """Применить часть `search` пресета (window_size / overlap) — режим поиска пресет не меняет."""
     out = dict(opts)
     for k in ("window_size", "overlap"):
         if k in search:

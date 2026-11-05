@@ -1,4 +1,4 @@
-"""Экспорт результатов поиска (п. 10 ТЗ): Markdown (как `scan_result.md`) и Excel `.xlsx` (листы «Итог», «Находки», «Предупреждения», «Параметры»)."""
+"""Экспорт результатов поиска: Markdown (как `scan_result.md`) и Excel `.xlsx` (листы «Итог», «Находки», «Предупреждения», «Параметры»)."""
 from __future__ import annotations
 
 import json

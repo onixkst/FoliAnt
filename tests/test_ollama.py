@@ -1,4 +1,4 @@
-"""M1: параметры, клиент Ollama (на заглушке), классификация моделей, GPU, оценка VRAM, правила предупреждений."""
+"""Параметры, клиент Ollama (на заглушке), классификация моделей, GPU, оценка VRAM, правила предупреждений."""
 from __future__ import annotations
 
 import asyncio
@@ -312,7 +312,7 @@ def test_real_qwen35_recurrent_layers_have_no_kv():
 def test_real_qwen3_standard_profile_matches_classic_formula():
     m = real_models()["qwen3:8b"]
     assert m.kv_profile == [[36, 8, 128, 128, None]]
-    assert vram.kv_cache_bytes(m, 8192)[0] == 2 * 36 * 8 * 128 * 2 * 8192          # формула ТЗ
+    assert vram.kv_cache_bytes(m, 8192)[0] == 2 * 36 * 8 * 128 * 2 * 8192          # формула KV-кэша
 
 
 def test_vram_estimate_calibrated_against_real_ps_fact():
@@ -628,12 +628,12 @@ def test_warnings_sorted_by_severity_and_catalog_complete():
     from app.core.warnings import CATALOG, make
     ws = rules.check_run(ctx(llm="nope", params={**P.DEFAULTS, "think": True}))
     assert [w["level"] for w in ws] == sorted((w["level"] for w in ws), key=["error", "warn", "info"].index)
-    tz_codes = {"OLLAMA_DOWN", "MODEL_MISSING", "WINDOW_GT_CTX", "PROMPT_TRUNCATED", "CTX_GT_MODEL_MAX", "VRAM_TIGHT",
+    base_codes = {"OLLAMA_DOWN", "MODEL_MISSING", "WINDOW_GT_CTX", "PROMPT_TRUNCATED", "CTX_GT_MODEL_MAX", "VRAM_TIGHT",
                 "VRAM_EXCEEDED", "MODEL_ON_CPU", "GPU_UNKNOWN", "EMBED_MODEL_NOT_SET", "EMBED_CHUNK_TOO_LONG",
                 "EMBED_ENGLISH_ONLY", "INDEX_STALE", "NO_PAGE_MARKERS", "MD_NEWER_THAN_SRC", "SRC_CHANGED",
                 "DOCLING_MISSING", "DOCLING_MODELS_MISSING", "OCR_LANG_MISSING", "DOCLING_NO_GPU", "VRAM_SHARED",
                 "PAGES_EMPTY", "THINK_ON_SLOW", "PARALLEL_NO_EFFECT", "DISK_LOW"}
-    assert tz_codes <= set(CATALOG)                                    # весь каталог п. 11 ТЗ заведён
+    assert base_codes <= set(CATALOG)                                    # все основные коды каталога заведены
     with pytest.raises(KeyError):
         make("NO_SUCH_CODE")
 

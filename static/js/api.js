@@ -40,6 +40,6 @@ export function connectEvents(onEvent, onStatus) {
       try { onEvent(type, JSON.parse(e.data)); } catch (err) { console.error('bad event', type, err); }
     });
   }
-  window.addEventListener('doclens-stop-events', () => es.close());   // после выхода переподключаться не нужно
+  window.addEventListener('foliant-stop-events', () => es.close());   // после выхода переподключаться не нужно
   return es;
 }
