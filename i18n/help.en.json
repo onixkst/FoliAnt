@@ -1,262 +1,4 @@
 {
-  "eta_window": {
-    "title": "ETA averaging window",
-    "what": "How many of the latest steps (windows, pages, chunks) are used to compute speed and remaining time.",
-    "more": "The estimate is steadier but reacts more slowly to speed changes (e.g. when a heavier document begins).",
-    "less": "The estimate adapts faster but jitters more because of single long or short steps.",
-    "recommend": "Does not depend on the GPU. 10 suits both 8 GB and 12 GB.",
-    "when": "Increase if the estimate is too jumpy on your documents; decrease if it lags."
-  },
-  "num_ctx": {
-    "title": "num_ctx — context, tokens",
-    "what": "How many tokens the model holds in mind: prompt and answer together.",
-    "more": "Larger windows fit, but memory grows (KV cache roughly linearly) and processing slows down.",
-    "less": "Saves memory and is faster, but text that does not fit the context is silently truncated.",
-    "recommend": "Choose it so that the video memory traffic light stays green or yellow.",
-    "when": "Change together with the scan window size: window + prompts + answer must fit the context.",
-    "recommend_8gb": "8192 for ~8B models in Q4 on an 8 GB card (the light is usually yellow); for larger contexts use q8_0 KV cache quantization.",
-    "recommend_12gb": "12288–16384 for ~8B models while the estimate stays green; for 12–14B models start with 8192.",
-    "todo_verify": "Max context comes from model_info (<arch>.context_length); behaviour for num_ctx above the maximum depends on the Ollama version."
-  },
-  "temperature": {
-    "title": "temperature",
-    "what": "Randomness of the model's answers.",
-    "more": "More varied answers, but a higher risk of invention and inexact quotes.",
-    "less": "More stable and repeatable answers.",
-    "recommend": "For search and verbatim quotes use 0–0.2. Does not depend on the GPU.",
-    "when": "Almost never: keep it low for search."
-  },
-  "top_p": {
-    "title": "top_p",
-    "what": "Limits word choice to the most probable words whose total probability does not exceed top_p.",
-    "more": "Wider choice, more varied answers.",
-    "less": "Narrower choice, more cautious answers.",
-    "recommend": "Keep the model default (empty) for search.",
-    "when": "Only deliberately, when experimenting with quality."
-  },
-  "top_k": {
-    "title": "top_k",
-    "what": "Pick the next word only among the top_k most probable options.",
-    "more": "More options, more varied answers.",
-    "less": "Fewer options, more cautious answers.",
-    "recommend": "Keep the default (empty); many models use 40.",
-    "when": "Almost never for search.",
-    "todo_verify": "The default depends on the model/Ollama version."
-  },
-  "min_p": {
-    "title": "min_p",
-    "what": "Drops words whose probability is below min_p of the best option's probability.",
-    "more": "More cut-off, stricter answer.",
-    "less": "Less cut-off, freer answer.",
-    "recommend": "Keep the default (empty).",
-    "when": "Only when experimenting; not every Ollama version supports it.",
-    "todo_verify": "Check min_p support in the Ollama version in use."
-  },
-  "repeat_penalty": {
-    "title": "repeat_penalty",
-    "what": "A penalty for repeating words that already appeared in the text.",
-    "more": "The model avoids repetition more — including verbatim fragments from the document, so quotes get distorted.",
-    "less": "Repetition is allowed, quotes are more exact.",
-    "recommend": "For exact quotes keep it near 1.0 (if unset the model's value applies — often 1.1).",
-    "when": "If answers loop, increase slightly.",
-    "todo_verify": "The default depends on the model (Modelfile)."
-  },
-  "seed": {
-    "title": "seed — random seed",
-    "what": "Fixes the random sequence of generation.",
-    "more": "—",
-    "less": "—",
-    "recommend": "With a fixed seed and low temperature results are repeatable — useful when comparing models.",
-    "when": "Set it when comparing two models and when debugging; leave empty otherwise."
-  },
-  "num_predict": {
-    "title": "num_predict — max answer tokens",
-    "what": "Upper bound on the answer length (-1 means unlimited).",
-    "more": "Longer answers are possible but waste context and time.",
-    "less": "The answer may be cut off mid-sentence.",
-    "recommend": "600–1500 for window scan, more for the final answer (2000–4000). The context must hold window + prompts + this limit.",
-    "when": "Increase if window answers get cut off; decrease for speed."
-  },
-  "num_gpu": {
-    "title": "num_gpu — GPU layers",
-    "what": "How many model layers Ollama places in video memory. By default it decides itself.",
-    "more": "More layers in video memory — faster (up to the memory limit).",
-    "less": "Fewer layers on the GPU: frees VRAM but is noticeably slower (the CPU computes the rest).",
-    "recommend": "Keep the default; change it only if the model does not fit.",
-    "when": "If a model is partly on the CPU and you need to free VRAM for Docling or another program.",
-    "recommend_8gb": "On an 8 GB card you can hand some layers of 12–14B models to the CPU manually, but speed drops several times.",
-    "recommend_12gb": "On 12 GB most models up to 14B in Q4 fit completely.",
-    "todo_verify": "The exact meaning of 999 (“all layers”) may depend on the version."
-  },
-  "num_thread": {
-    "title": "num_thread — CPU threads",
-    "what": "How many CPU threads the layers computed on the CPU use.",
-    "more": "Faster CPU part — up to the number of physical cores.",
-    "less": "Slower CPU part.",
-    "recommend": "Usually the number of physical cores: your PCs (i7-11700 and Ryzen 7 3700X) have 8.",
-    "when": "Matters only if part of the model runs on the CPU."
-  },
-  "num_batch": {
-    "title": "num_batch — batch size",
-    "what": "How many prompt tokens are processed per pass.",
-    "more": "Long windows are read faster but more memory is used.",
-    "less": "Less memory, slower prompt reading.",
-    "recommend": "Keep the default (usually 512).",
-    "when": "If VRAM runs out on long windows decrease it; if memory is free and windows are long try 1024.",
-    "todo_verify": "The default depends on the Ollama version."
-  },
-  "keep_alive": {
-    "title": "keep_alive — how long to keep the model loaded",
-    "what": "How long after a request the model is unloaded from memory (e.g. 5m, 30s).",
-    "more": "The model stays in memory longer — the next request has no loading wait, but memory is occupied.",
-    "less": "Memory is freed sooner but the model reloads before the next request.",
-    "recommend": "5m for normal work; 0 unloads right after the request; -1 never unloads.",
-    "when": "For model comparison on 8 GB set 0 between runs; unload the model before Docling conversion on the GPU.",
-    "recommend_8gb": "On an 8 GB card two models do not fit together: unload the model between runs.",
-    "recommend_12gb": "On 12 GB you can keep one medium model loaded all the time."
-  },
-  "think": {
-    "title": "think — reasoning mode",
-    "what": "For models with reasoning support the model first “thinks” and then answers.",
-    "more": "Answers are sometimes better but noticeably slower and use more tokens.",
-    "less": "Faster; usually enough for window search.",
-    "recommend": "Keep it off for scan (as in the original script).",
-    "when": "Turn it on for hard questions at the final step. The parameter is sent only to models that report the thinking capability."
-  },
-  "stop": {
-    "title": "stop — stop sequences",
-    "what": "Strings that make the model stop generating when they appear.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Not needed for search.",
-    "when": "Only if the model keeps adding extra text after the needed format."
-  },
-  "preset": {
-    "title": "Presets",
-    "what": "Ready-made parameter sets for search: Fast, Balanced (same as the original script), Accurate.",
-    "more": "“Accurate” — smaller windows and zero temperature: more windows and time, higher recall.",
-    "less": "“Fast” — shorter answers and overlap, hybrid mode recommended: faster but a higher risk of misses.",
-    "recommend": "Start with Balanced.",
-    "when": "Changing any preset parameter by hand switches the choice to Custom."
-  },
-  "advanced": {
-    "title": "Advanced settings",
-    "what": "Shows rare parameters: top_p, top_k, min_p, repeat_penalty, num_gpu, num_thread, num_batch, stop sequences.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Keep them off if unsure.",
-    "when": "When you need to fine-tune the model for your hardware."
-  },
-  "vram_estimate": {
-    "title": "Video memory estimate",
-    "what": "An approximate calculation: model weights (file size) + KV cache (per layer: KV heads × (K length + V length) × min(context, window) × bytes × parallelism; recurrent layers have no KV) + 0.5 GB service overhead.",
-    "more": "Larger context and parallelism — bigger KV cache.",
-    "less": "Smaller context, stronger KV or model quantization — less memory.",
-    "recommend": "Traffic light: green — more than 1 GB of headroom; yellow — fits barely; red — does not fit, some layers go to the CPU. The estimate is approximate and compared with the fact from /api/ps.",
-    "when": "Look at it before a long scan and when choosing num_ctx.",
-    "recommend_8gb": "On an 8 GB card an 8B Q4 model at context 8192 is usually “yellow”: if speed dropped, reduce the context.",
-    "recommend_12gb": "On 12 GB the headroom is usually “green” for models up to 14B in Q4 at context up to 16384.",
-    "todo_verify": "The layer layout comes from model_info; if it is not fully reported, part of the KV cache is assumed."
-  },
-  "manual_vram": {
-    "title": "Video memory entered manually",
-    "what": "If nvidia-smi is missing (non-NVIDIA card, no driver) you can enter the VRAM size manually for the estimate.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Enter your card's video memory in gigabytes.",
-    "when": "Only when the card was not detected automatically.",
-    "recommend_8gb": "8",
-    "recommend_12gb": "12"
-  },
-  "kv_cache_type": {
-    "title": "KV cache type (OLLAMA_KV_CACHE_TYPE)",
-    "what": "Storage precision of the attention cache on the Ollama server: f16, q8_0 or q4_0. A server setting; for the estimate enter what you use.",
-    "more": "f16 — best quality, most memory.",
-    "less": "q8_0 nearly halves and q4_0 cuts about 3.5× the context memory — with a small quality loss.",
-    "recommend": "q8_0 is a good compromise. It usually requires Flash Attention.",
-    "when": "When the context does not fit in video memory.",
-    "recommend_8gb": "On 8 GB q8_0 lets you raise the context with the same memory.",
-    "recommend_12gb": "On 12 GB it is needed only if you want context 16384+ with 12–14B models.",
-    "todo_verify": "The Flash Attention requirement and available types depend on the Ollama version."
-  },
-  "flash_attention": {
-    "title": "Flash Attention (OLLAMA_FLASH_ATTENTION)",
-    "what": "A memory-efficient attention algorithm in Ollama. A server setting.",
-    "more": "On: less memory and faster on long contexts; required for KV cache quantization.",
-    "less": "Off: the standard path, more memory.",
-    "recommend": "Turn it on (1) if you plan q8_0/q4_0 KV cache.",
-    "when": "Together with OLLAMA_KV_CACHE_TYPE.",
-    "todo_verify": "Newer Ollama versions may enable it automatically."
-  },
-  "num_parallel": {
-    "title": "Parallel requests (OLLAMA_NUM_PARALLEL)",
-    "what": "How many requests the Ollama server processes at once. A server setting.",
-    "more": "The scan can be faster but the KV cache grows proportionally to the number of requests.",
-    "less": "1 — saves memory, requests run strictly one by one.",
-    "recommend": "For scan on 8 GB keep 1.",
-    "when": "Increase only if Ollama is started with this variable and there is clearly enough memory.",
-    "recommend_8gb": "On 8 GB parallelism almost never fits.",
-    "recommend_12gb": "On 12 GB you can try 2 for small models."
-  },
-  "max_loaded_models": {
-    "title": "Models loaded at once (OLLAMA_MAX_LOADED_MODELS)",
-    "what": "How many models the Ollama server may keep in memory at the same time. A server setting.",
-    "more": "Fewer loading waits when switching models (e.g. LLM and embedding model) but more memory in use.",
-    "less": "Models are unloaded on switching — memory is freer.",
-    "recommend": "On 8 GB use 1; on 12 GB use 2 if the embedding model is small.",
-    "when": "For RAG and Hybrid modes where the embedding model and the LLM alternate."
-  },
-  "models_dir": {
-    "title": "Models folder (OLLAMA_MODELS)",
-    "what": "Where Ollama stores downloaded models. A server setting.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Set it if your models are not in the default folder.",
-    "when": "If models are stored on another drive."
-  },
-  "kind": {
-    "title": "LLM and embedding models",
-    "what": "An LLM answers questions; an embedding model turns text into vectors for RAG and hybrid. The kind is taken from the model's capabilities, or from its name and architecture if they are absent.",
-    "more": "—",
-    "less": "—",
-    "recommend": "For multilingual documents choose a multilingual embedding model (e.g. bge-m3).",
-    "when": "If the kind is detected wrongly, fix it with the button in the table."
-  },
-  "do_ocr": {
-    "title": "OCR — text recognition",
-    "what": "Recognizes text on image pages and in scans.",
-    "more": "On: scans are read, but conversion is slower.",
-    "less": "Off: faster for digital PDFs, but scans stay without text.",
-    "recommend": "Turn it on for scans; for ordinary PDFs with a text layer you can turn it off.",
-    "when": "If many pages come out empty after conversion — turn OCR on or redo those pages with forced OCR."
-  },
-  "ocr_engine": {
-    "title": "OCR engine",
-    "what": "EasyOCR (good with Russian and English, can use the GPU), Tesseract (light, needs language files), RapidOCR (fast, ONNX), OcrMac (macOS only), “auto” — Docling decides. Only installed ones are available.",
-    "more": "—",
-    "less": "—",
-    "recommend": "EasyOCR — as in your original script.",
-    "when": "Change it if EasyOCR reads your documents badly or runs slowly.",
-    "todo_verify": "RapidOCR and “auto” language codes are passed as iso:xx; behaviour depends on the Docling version."
-  },
-  "ocr_langs": {
-    "title": "OCR languages",
-    "what": "Which languages the text in the documents is written in.",
-    "more": "More languages — slower and a higher risk of recognition errors.",
-    "less": "Fewer languages — faster and more accurate, but a foreign language will not be recognized.",
-    "recommend": "Pick only what you need. Russian and English by default.",
-    "when": "If the documents contain another language add it (ISO code, e.g. de, fr).",
-    "todo_verify": "If the engine has no model for a language Docling does not substitute it silently but raises an error: the app warns beforehand."
-  },
-  "force_full_page_ocr": {
-    "title": "Re-recognize all pages",
-    "what": "Recognize every page as an image, ignoring the PDF's built-in text layer.",
-    "more": "On: slower but helps when the built-in layer is broken (garbled text).",
-    "less": "Off: the built-in text is used, OCR only for images.",
-    "recommend": "Usually off; turn on selectively via “Redo selected pages”.",
-    "when": "When the PDF text layer is damaged or pages are scans with an invisible bad layer.",
-    "todo_verify": "Newer Docling versions replaced the parameter by mode=OcrMode.FULL_PAGE — the app picks the right way itself."
-  },
   "accelerator": {
     "title": "Device and threads",
     "what": "What Docling computes on: auto, CPU or graphics card (CUDA); the number of CPU threads.",
@@ -267,138 +9,13 @@
     "recommend_8gb": "On 8 GB Docling and a model together do not fit — keep unloading Ollama models on.",
     "recommend_12gb": "On 12 GB a small Ollama model and Docling sometimes fit together, but unloading is safer."
   },
-  "tables": {
-    "title": "Tables and mode",
-    "what": "Table structure recognition. “Accurate” keeps the structure better, “fast” is faster.",
-    "more": "Accurate: fewer errors in complex tables, slower.",
-    "less": "Fast: faster, possible errors in complex tables.",
-    "recommend": "For technical documentation with tables — accurate.",
-    "when": "Turn it off if there are no tables and you need speed."
-  },
-  "formulas_code": {
-    "title": "Formulas and code",
-    "what": "Additional recognition of formulas and code blocks.",
-    "more": "More useful for scientific and technical texts but noticeably slower and needs models.",
-    "less": "Without them formulas stay as they are in the text.",
-    "recommend": "Off by default.",
-    "when": "Turn on for documents with formulas.",
-    "todo_verify": "Needs extra models in the artifacts folder (code/formula)."
-  },
-  "pictures": {
-    "title": "Picture classification and description",
-    "what": "Detects the type of pictures and describes them with a separate model.",
-    "more": "Picture descriptions land in the Markdown, but this is very heavy.",
-    "less": "Without them pictures are skipped.",
-    "recommend": "Off by default; picture description is a separate heavy model.",
-    "when": "Only if pictures matter for search.",
-    "todo_verify": "May need to download a model from the network; in offline mode it will not work without a local copy."
-  },
-  "images_scale": {
-    "title": "Image scale",
-    "what": "How much page images are scaled for recognition; keeping page images.",
-    "more": "Better OCR of small text, but more memory and time.",
-    "less": "Less memory, faster, worse small text.",
-    "recommend": "1.0 for ordinary documents; 1.5–2.0 for small fonts.",
-    "when": "If OCR confuses small text."
-  },
-  "output_formats": {
-    "title": "Output formats",
-    "what": "Markdown is required for search; JSON, HTML, text and doctags are saved next to it optionally.",
+  "advanced": {
+    "title": "Advanced settings",
+    "what": "Shows rare parameters: top_p, top_k, min_p, repeat_penalty, num_gpu, num_thread, num_batch, stop sequences.",
     "more": "—",
     "less": "—",
-    "recommend": "Markdown is enough.",
-    "when": "The other formats serve other tasks. If you pick them, documents are converted whole instead of in portions (progress per file)."
-  },
-  "doc_timeout": {
-    "title": "Per-document timeout",
-    "what": "Maximum time per document after which conversion of this file is aborted.",
-    "more": "Longer: heavy files finish, but a hung file holds the queue longer.",
-    "less": "Shorter: hung files are cut off sooner, but heavy files fail.",
-    "recommend": "Empty — no limit (a separate safety timeout applies to page portions).",
-    "when": "If a single file “hangs” the whole batch."
-  },
-  "name_template": {
-    "title": "File name template",
-    "what": "How the result is named. Default {path}: the path relative to the selected folder joined with __ (folder__subfolder__file.md), as in the original script.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Keep the default: the binding of Markdown to sources depends on this format.",
-    "when": "Available: {path}, {stem}, {ext}, {parent}, {root}. Equal names get an extension suffix."
-  },
-  "portion_pages": {
-    "title": "Page portion",
-    "what": "A file is converted in portions of N pages; after each one it is written, progress updates and pause is possible.",
-    "more": "Larger portion: less overhead but rarer pause and progress updates.",
-    "less": "Smaller portion: more frequent progress and a precise pause, but more overhead.",
-    "recommend": "10 by default; 0 — the whole document.",
-    "when": "If Docling complains about portions or you need maximum speed on small files.",
-    "todo_verify": "Page numbering with portions is verified on your Docling version."
-  },
-  "skip_existing": {
-    "title": "Skip finished files",
-    "what": "If the Markdown already exists and the source has not changed, the file is skipped (as in the original script).",
-    "more": "—",
-    "less": "Off: all selected files are converted again.",
-    "recommend": "On — an interrupted conversion can simply be started again.",
-    "when": "Turn off to reconvert with different settings."
-  },
-  "on_error": {
-    "title": "On a file error",
-    "what": "What to do if one file fails to convert.",
-    "more": "“Stop” — the task fails on the first error.",
-    "less": "“Skip” — the error is recorded, other files continue, failed ones can be retried at the end.",
-    "recommend": "Skip.",
-    "when": "Stop — if errors mean an environment problem rather than a bad file."
-  },
-  "unload_ollama": {
-    "title": "Unload Ollama models",
-    "what": "Unload Ollama models from video memory before conversion on the GPU.",
-    "more": "On: Docling gets all the video memory and does not clash with Ollama.",
-    "less": "Off: video memory shortage and slowdown are possible.",
-    "recommend": "Keep it on if the device is auto or CUDA.",
-    "when": "Turn off only if conversion runs on the CPU.",
-    "recommend_8gb": "Must stay on: Docling and a model do not fit together on 8 GB.",
-    "recommend_12gb": "Better keep it on; on 12 GB a small model sometimes fits."
-  },
-  "recursive": {
-    "title": "Include subfolders",
-    "what": "Search for documents in nested folders too.",
-    "more": "—",
-    "less": "—",
-    "recommend": "On for folders with a complex structure.",
-    "when": "Turn off if you need only top-level files."
-  },
-  "docling_check": {
-    "title": "Installation check",
-    "what": "Starts the Docling worker with the chosen interpreter and checks: versions, torch and CUDA, the models folder, OCR engines and languages, formats and the version's capabilities.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Press “Check” after changing the interpreter or updating Docling.",
-    "when": "“Trial initialization” really loads the models offline: you see whether they are enough to work without internet."
-  },
-  "docling_models": {
-    "title": "Docling models folder",
-    "what": "A folder with pre-downloaded models (layout, tables, OCR) for working without internet.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Usually ~/.cache/docling/models; download with: docling-tools models download.",
-    "when": "If conversion asks for models from the network."
-  },
-  "docling_offline": {
-    "title": "Offline mode",
-    "what": "Forbids Docling and its libraries to download models from the network (HF_HUB_OFFLINE=1, TRANSFORMERS_OFFLINE=1).",
-    "more": "On: nothing is downloaded; local models are required.",
-    "less": "Off: missing models may be downloaded from the internet.",
-    "recommend": "On (default).",
-    "when": "Turn off only for the first model download."
-  },
-  "quality_report": {
-    "title": "Quality report",
-    "what": "After conversion a per-page report is computed: pages without text, nearly empty (below the character threshold), with very little text (below a share of the document median), with “garbage” characters.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Traffic light: green — no issues; yellow — some suspicious pages; red — more than a third of the pages.",
-    "when": "Mark pages that really have no text as fine. Redo the others with forced OCR."
+    "recommend": "Keep them off if unsure.",
+    "when": "When you need to fine-tune the model for your hardware."
   },
   "bind_sources": {
     "title": "Binding sources",
@@ -407,310 +24,6 @@
     "less": "—",
     "recommend": "Pick the root folder the script converted the documents from.",
     "when": "If a source is not found or the name is ambiguous, page links stay textual."
-  },
-  "search_mode": {
-    "title": "Search mode",
-    "what": "How the answer is found: “Full scan” reads every window of every selected document, “RAG” picks similar fragments by embeddings, “Hybrid” reads only windows around suspicious places.",
-    "more": "Full scan is the most reliable: nothing is skipped, but it is the slowest (time grows with the document volume).",
-    "less": "RAG and Hybrid are faster but may miss a needed fragment if it was not selected.",
-    "recommend": "Full scan for a precise answer over a small set; Hybrid for large archives.",
-    "when": "Choose full scan when you must be sure all the text was taken into account."
-  },
-  "search_scope": {
-    "title": "Search scope",
-    "what": "Which documents the model reads: converted documents ticked in the list, plus folders (recursively) and single .md files added manually.",
-    "more": "More documents mean more windows and a longer search; the window count and time estimate are in the summary.",
-    "less": "Fewer documents are faster, but the answer may ignore a relevant file.",
-    "recommend": "Tick only documents that may contain the answer. “Whole work folder” takes everything in the Docling output folder.",
-    "when": "A folder with ready .md files from earlier runs works too: add it with “Folder with .md”."
-  },
-  "scan_window_size": {
-    "title": "Window size",
-    "what": "How much document text the model reads in one request. A document is cut into windows, each processed separately.",
-    "more": "Fewer requests and faster, but the window must fit num_ctx together with prompts and the answer, otherwise Ollama silently truncates the text.",
-    "less": "Safer for weak models and short contexts, but more requests, and a thought may be split at a window boundary (overlap helps).",
-    "recommend": "For num_ctx 8192 — about 10000 characters (≈ 3000 tokens). The accurate preset uses 6000.",
-    "recommend_8gb": "On 8 GB num_ctx is usually 8192: a window of 6000–10000 characters.",
-    "recommend_12gb": "On 12 GB you can raise num_ctx to 16384 and the window to 20000 characters.",
-    "when": "If the summary or result warns about truncation, shrink the window or raise num_ctx."
-  },
-  "scan_window_unit": {
-    "title": "Window unit",
-    "what": "The window size can be set in characters (as in the original script) or in tokens.",
-    "more": "In tokens the size follows the model's real context: the program calibrates characters per token from the first request.",
-    "less": "In characters everything is predictable and reproducible, but the token count depends on language and model.",
-    "recommend": "Characters by default. Tokens are handy when you tune the window to num_ctx.",
-    "when": "For mixed-language documents or code, characters per token vary — choose tokens then."
-  },
-  "scan_overlap": {
-    "title": "Window overlap",
-    "what": "How much text from the end of a window is repeated at the start of the next one.",
-    "more": "Less chance of losing a thought at a boundary, but more repeated work and duplicate findings.",
-    "less": "Faster, but a needed fragment may be cut in two.",
-    "recommend": "1500 characters for a 10000 window; 500 for the fast preset.",
-    "when": "If answers are often cut at page/window boundaries, increase the overlap."
-  },
-  "scan_parallel": {
-    "title": "Parallel requests",
-    "what": "How many windows are processed at the same time.",
-    "more": "Speeds things up only if Ollama runs with OLLAMA_NUM_PARALLEL above 1; the KV cache grows proportionally and may not fit in VRAM.",
-    "less": "One request at a time is the safest option for 8 GB.",
-    "recommend": "1. Increase only after changing OLLAMA_NUM_PARALLEL on the Models page.",
-    "recommend_8gb": "On 8 GB keep 1.",
-    "recommend_12gb": "On 12 GB you can try 2 with OLLAMA_NUM_PARALLEL=2 and a small num_ctx.",
-    "when": "If the GPU idles between requests and there is VRAM to spare, try 2."
-  },
-  "scan_final_mode": {
-    "title": "Final step mode",
-    "what": "What to do after reading the windows: build one overall answer, a separate answer per file, or show findings only without a final step.",
-    "more": "The overall and per-file answers need extra model requests.",
-    "less": "“Findings only” is the fastest; the full list of findings is always available.",
-    "recommend": "Overall answer. If there are very many findings the program folds them in steps and tells you so.",
-    "when": "“Per file” is for comparing documents with one another."
-  },
-  "scan_final_num_predict": {
-    "title": "Tokens in the final answer",
-    "what": "Maximum length of the final answer (and of intermediate summaries) in tokens.",
-    "more": "More detail, but less room for excerpts in the final request context — a multi-step final answer becomes likelier.",
-    "less": "A shorter answer and more room for excerpts.",
-    "recommend": "2000.",
-    "when": "If the final answer stops mid-sentence, increase it."
-  },
-  "scan_answer_lang": {
-    "title": "Answer language",
-    "what": "Documents come in different languages, the question in yours. This adds an instruction to the prompt about the language of the answer.",
-    "more": "Quotes are always given verbatim in the original language; only the rest of the text changes.",
-    "less": "“Do not specify” keeps the prompt exactly as in the original script; the model answers as it sees fit.",
-    "recommend": "“As the question”.",
-    "when": "If answers come in the wrong language, choose the language explicitly."
-  },
-  "scan_first": {
-    "title": "Stop at the first finding",
-    "what": "In each file reading stops after the first window with an answer.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Turn on when you only need to know whether the file has an answer.",
-    "when": "For completeness (every place where the topic is mentioned) keep it off."
-  },
-  "scan_citations": {
-    "title": "Quote verification",
-    "what": "Quotes in «» and \"\" from the model's answer are checked against the window text: ✔ found, ◐ near (fuzzy match), ✖ not found (possibly invented).",
-    "more": "A stricter “near” threshold gives fewer ◐ and more ✖.",
-    "less": "Turning it off saves a fraction of a second per window but removes protection from invented quotes.",
-    "recommend": "On, threshold 0.90.",
-    "when": "Findings with ✖ are highlighted; hide them with the filter or check them against the source."
-  },
-  "scan_citations_threshold": {
-    "title": "“Near” threshold for quotes",
-    "what": "How close to the window text a quote must be to count as ◐ “near” rather than ✖.",
-    "more": "A higher threshold is stricter.",
-    "less": "A lower threshold lets more quotes count as “near”.",
-    "recommend": "0.90.",
-    "when": "If the model often rephrases quotes slightly, lower it to 0.85."
-  },
-  "scan_none_words": {
-    "title": "“Nothing found” words",
-    "what": "An answer counts as empty if it equals such a word (after trimming spaces and punctuation) or starts with it, is shorter than 40 characters and has no digits or quotes.",
-    "more": "—",
-    "less": "—",
-    "recommend": "НЕТ — as in the default prompt.",
-    "when": "If you changed the prompt to make the model answer with another word, enter it here."
-  },
-  "scan_glob": {
-    "title": "File mask",
-    "what": "Which files to take from the selected folders, for example *.md.",
-    "more": "—",
-    "less": "—",
-    "recommend": "*.md.",
-    "when": "To narrow the search, e.g. manual_*.md."
-  },
-  "scan_recursive": {
-    "title": "Folders recursively",
-    "what": "Also take files from subfolders of a selected folder.",
-    "more": "—",
-    "less": "—",
-    "recommend": "On.",
-    "when": "Turn off if subfolders hold unrelated files."
-  },
-  "scan_no_think": {
-    "title": "/no_think",
-    "what": "Appends ` /no_think` to the system prompt — a hint for Qwen3-family models not to “think” before answering.",
-    "more": "—",
-    "less": "—",
-    "recommend": "On (as in the original script). The model parameter think is off too.",
-    "when": "For models outside the Qwen3 family the suffix is harmless."
-  },
-  "scan_prompts": {
-    "title": "Prompt templates",
-    "what": "The texts sent to the model can be changed: window search, final answer, per-file summary and the language instruction.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Keep the defaults while results are fine. An edited template is marked; “Reset to default” restores the original.",
-    "when": "Placeholders: {question}, {doc}, {n}, {total}, {text}, {joined}, {lang_instruction}. The word НЕТ in the system prompt is tied to the “Nothing found words” setting."
-  },
-  "results_view": {
-    "title": "Results view",
-    "what": "Feed — findings as a list; Table — columns with sorting, grouping and copying; With links — like the feed, but [file, p.] references open the source at the right page.",
-    "more": "—",
-    "less": "—",
-    "recommend": "With links.",
-    "when": "For pasting into Excel the table is handy: select rows and copy."
-  },
-  "memory_use": {
-    "title": "Memory: who uses what",
-    "what": "The table shows RAM of the program's processes: the FoliAnt server, the Docling worker (layout and OCR models — usually 3–6 GB RAM plus VRAM), Ollama if the program started it, and the WebView window. Task Manager groups all of them under one “FoliAnt” name.",
-    "more": "After a conversion the Docling worker stays in memory (setting “Keep the worker…”) so the next conversion starts at once.",
-    "less": "Fewer minutes free the memory sooner, but every new conversion reloads the models (tens of seconds).",
-    "recommend": "2–3 minutes. Before a search the program closes an idle Docling worker itself, and after a search it unloads the model from Ollama.",
-    "recommend_8gb": "With 8 GB of VRAM the Docling worker and an Ollama model do not fit together — free one before the other.",
-    "recommend_12gb": "With 12 GB a small model and Docling may coexist, but do not count on it.",
-    "when": "If VRAM or RAM stays occupied after work, press “Free everything”. An Ollama not started by the program is not owned by it: unload its models with “Unload Ollama models”."
-  },
-  "scan_unload_after": {
-    "title": "Unload the model after the search",
-    "what": "When the search ends (also on cancel or error) the model is unloaded from VRAM and RAM at once instead of waiting for keep_alive (5 minutes by default).",
-    "more": "—",
-    "less": "Off: the model stays loaded — the next search starts without loading (seconds for 8B, longer for big models) but memory stays occupied.",
-    "recommend": "On. Turn off if you run searches back to back.",
-    "when": "Especially important if you convert with Docling or start other heavy programs after a search."
-  },
-  "index_build": {
-    "title": "Index",
-    "what": "The index consists of chunks (pieces of documents with page numbers), their embeddings and a keyword index (SQLite FTS5). RAG, Hybrid and “Exact words” need it; the full scan does not.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Build once: afterwards only changed files are recomputed. Changing the embedding model, chunk size, overlap or prefixes makes the index outdated.",
-    "when": "The index never changes user files; “Clear the index” removes only the index."
-  },
-  "rag_chunk_size": {
-    "title": "Chunk size",
-    "what": "How a document is cut for the index. One chunk is one search unit and one input of the embedding model.",
-    "more": "More context in each fragment, but coarser search and a chunk may not fit the embedding model's context.",
-    "less": "More precise hits, but more chunks (slower indexing) and fragments torn from context (neighbour chunks help).",
-    "recommend": "1000–1500 characters with overlap 200.",
-    "when": "If a warning says the chunk does not fit the model, reduce it."
-  },
-  "rag_chunk_overlap": {
-    "title": "Chunk overlap",
-    "what": "How much text is repeated at the boundary of neighbouring chunks.",
-    "more": "Less chance to cut a thought, but a bigger index.",
-    "less": "A smaller index, but meaning may be lost at the boundary.",
-    "recommend": "≈ 15–20 % of the chunk size.",
-    "when": "—"
-  },
-  "rag_batch": {
-    "title": "Embedding batch size",
-    "what": "How many chunks are sent to Ollama in one /api/embed request.",
-    "more": "Faster while memory suffices.",
-    "less": "Slower, but safer on a weak GPU.",
-    "recommend": "16.",
-    "when": "If indexing fails for memory, reduce it.",
-    "recommend_8gb": "8–16.",
-    "recommend_12gb": "16–32."
-  },
-  "rag_prefixes": {
-    "title": "Query and document prefixes",
-    "what": "Some embedding models were trained on texts with prefixes and work worse without them: nomic-embed-text — “search_query: ” / “search_document: ”, e5 — “query: ” / “passage: ”.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Leave empty: the program fills them in by model name. bge-m3 and qwen3-embedding need none.",
-    "when": "Changing the prefixes makes the index outdated (documents are recomputed)."
-  },
-  "rag_top_k": {
-    "title": "How many fragments to take (top-K)",
-    "what": "How many best chunks go into the model's answer (RAG).",
-    "more": "A fuller answer, but more text in the context: extras are dropped with a warning.",
-    "less": "Shorter and faster, but the needed one may be missed.",
-    "recommend": "8 with num_ctx 8192.",
-    "when": "For questions whose answer is spread over a document, take more."
-  },
-  "rag_hybrid_top_k": {
-    "title": "How many places to pick (hybrid)",
-    "what": "How many best chunks the index selects; a window around each is built for the model to read.",
-    "more": "More reliable, but more windows — less saving.",
-    "less": "Faster, but a higher risk of missing the needed one.",
-    "recommend": "30.",
-    "when": "Check “Estimate the selection”: if the window count is close to a full scan, hybrid is pointless."
-  },
-  "rag_threshold": {
-    "title": "Similarity threshold",
-    "what": "Minimum cosine similarity of a chunk to the question (0–1); less similar chunks are dropped.",
-    "more": "Only very similar ones — sometimes nothing is found.",
-    "less": "More fragments, including random ones.",
-    "recommend": "0 (off). Tune on results: different models have different scales.",
-    "when": "—"
-  },
-  "rag_neighbors": {
-    "title": "Neighbour chunks",
-    "what": "Add this many neighbours on each side to every found chunk.",
-    "more": "More context around a hit, but the model context fills up faster.",
-    "less": "Only the found pieces.",
-    "recommend": "0–1.",
-    "when": "—"
-  },
-  "rag_use_fts": {
-    "title": "Keyword search next to embeddings",
-    "what": "Chunks that literally contain the question's words (SQLite FTS5, word forms handled) are added to the embedding result; ranks are merged with RRF.",
-    "more": "—",
-    "less": "Without it exact designations (registers, error codes) may be lost: embeddings do not “see” them.",
-    "recommend": "On for technical documentation.",
-    "when": "—"
-  },
-  "rag_fts_weight": {
-    "title": "Keyword search weight",
-    "what": "How strongly keyword search affects the final order compared with embeddings when merging ranks.",
-    "more": "Exact words matter more than meaning.",
-    "less": "Meaning matters more than exact words.",
-    "recommend": "1.0.",
-    "when": "—"
-  },
-  "rag_words_match": {
-    "title": "Word match",
-    "what": "“All words” — a chunk must contain all query words; “any” — at least one, ranked by bm25.",
-    "more": "—",
-    "less": "—",
-    "recommend": "“All words” for codes and designations; “any” for questions in your own words.",
-    "when": "Words with symbols (REG_0x1F, I2C-bus) are searched as a phrase; put exact phrases in quotes."
-  },
-  "rag_words_limit": {
-    "title": "How many results",
-    "what": "Maximum fragments in the “Exact words” output.",
-    "more": "—",
-    "less": "—",
-    "recommend": "50.",
-    "when": "—"
-  },
-  "rag_no_llm": {
-    "title": "Do not call the model",
-    "what": "RAG shows only the found fragments with pages — no model answer. Instant, no VRAM needed (except for embedding the question).",
-    "more": "—",
-    "less": "—",
-    "recommend": "Turn on to quickly see where the thing is.",
-    "when": "—"
-  },
-  "rag_max_windows": {
-    "title": "Maximum windows (hybrid)",
-    "what": "Limits the number of windows the model reads. The rest, the least suspicious, are dropped with a warning.",
-    "more": "—",
-    "less": "—",
-    "recommend": "0 — unlimited; set a number to fit a time budget.",
-    "when": "—"
-  },
-  "rag_unload_after": {
-    "title": "Unload the embedding model",
-    "what": "After a search or indexing the embedding model is unloaded from memory.",
-    "more": "—",
-    "less": "Leave off if you search back to back: the model will not reload.",
-    "recommend": "On.",
-    "when": "—"
-  },
-  "hybrid_risk": {
-    "title": "Hybrid risk",
-    "what": "Hybrid reads only windows around the selected chunks. If the needed fragment was not selected (embeddings missed, the word is written differently), the model will not see it.",
-    "more": "A larger top-K and keyword search reduce the risk.",
-    "less": "Fewer windows — faster, but a higher risk.",
-    "recommend": "If the answer is critical, run a full scan of the same documents with “Expand to full scan”.",
-    "when": "The summary shows “selected X windows of Y” — that number tells how much you save."
   },
   "compare_models": {
     "title": "Comparing two models",
@@ -738,6 +51,89 @@
     "recommend": "On for 8 GB.",
     "when": "It affects the first window of B: the model load time is part of its time."
   },
+  "diagnostics": {
+    "title": "Diagnostics",
+    "what": "A text report about the environment for troubleshooting: versions, OS, GPU, models, the Docling and index state, the last log lines.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Attach the report to a problem message.",
+    "when": "The report contains no document contents or question texts; the user's home folder is replaced with ~."
+  },
+  "do_ocr": {
+    "title": "OCR — text recognition",
+    "what": "Recognizes text on image pages and in scans.",
+    "more": "On: scans are read, but conversion is slower.",
+    "less": "Off: faster for digital PDFs, but scans stay without text.",
+    "recommend": "Turn it on for scans; for ordinary PDFs with a text layer you can turn it off.",
+    "when": "If many pages come out empty after conversion — turn OCR on or redo those pages with forced OCR."
+  },
+  "doc_timeout": {
+    "title": "Per-document timeout",
+    "what": "Maximum time per document after which conversion of this file is aborted.",
+    "more": "Longer: heavy files finish, but a hung file holds the queue longer.",
+    "less": "Shorter: hung files are cut off sooner, but heavy files fail.",
+    "recommend": "Empty — no limit (a separate safety timeout applies to page portions).",
+    "when": "If a single file “hangs” the whole batch."
+  },
+  "docling_check": {
+    "title": "Installation check",
+    "what": "Starts the Docling worker with the chosen interpreter and checks: versions, torch and CUDA, the models folder, OCR engines and languages, formats and the version's capabilities.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Press “Check” after changing the interpreter or updating Docling.",
+    "when": "“Trial initialization” really loads the models offline: you see whether they are enough to work without internet."
+  },
+  "docling_models": {
+    "title": "Docling models folder",
+    "what": "A folder with pre-downloaded models (layout, tables, OCR) for working without internet.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Usually ~/.cache/docling/models; download with: docling-tools models download.",
+    "when": "If conversion asks for models from the network."
+  },
+  "docling_offline": {
+    "title": "Offline mode",
+    "what": "Forbids Docling and its libraries to download models from the network (HF_HUB_OFFLINE=1, TRANSFORMERS_OFFLINE=1).",
+    "more": "On: nothing is downloaded; local models are required.",
+    "less": "Off: missing models may be downloaded from the internet.",
+    "recommend": "On (default).",
+    "when": "Turn off only for the first model download."
+  },
+  "eta_window": {
+    "title": "ETA averaging window",
+    "what": "How many of the latest steps (windows, pages, chunks) are used to compute speed and remaining time.",
+    "more": "The estimate is steadier but reacts more slowly to speed changes (e.g. when a heavier document begins).",
+    "less": "The estimate adapts faster but jitters more because of single long or short steps.",
+    "recommend": "Does not depend on the GPU. 10 suits both 8 GB and 12 GB.",
+    "when": "Increase if the estimate is too jumpy on your documents; decrease if it lags."
+  },
+  "flash_attention": {
+    "title": "Flash Attention (OLLAMA_FLASH_ATTENTION)",
+    "what": "A memory-efficient attention algorithm in Ollama. A server setting.",
+    "more": "On: less memory and faster on long contexts; required for KV cache quantization.",
+    "less": "Off: the standard path, more memory.",
+    "recommend": "Turn it on (1) if you plan q8_0/q4_0 KV cache.",
+    "when": "Together with OLLAMA_KV_CACHE_TYPE.",
+    "todo_verify": "Newer Ollama versions may enable it automatically."
+  },
+  "force_full_page_ocr": {
+    "title": "Re-recognize all pages",
+    "what": "Recognize every page as an image, ignoring the PDF's built-in text layer.",
+    "more": "On: slower but helps when the built-in layer is broken (garbled text).",
+    "less": "Off: the built-in text is used, OCR only for images.",
+    "recommend": "Usually off; turn on selectively via “Redo selected pages”.",
+    "when": "When the PDF text layer is damaged or pages are scans with an invisible bad layer.",
+    "todo_verify": "Newer Docling versions replaced the parameter by mode=OcrMode.FULL_PAGE — the app picks the right way itself."
+  },
+  "formulas_code": {
+    "title": "Formulas and code",
+    "what": "Additional recognition of formulas and code blocks.",
+    "more": "More useful for scientific and technical texts but noticeably slower and needs models.",
+    "less": "Without them formulas stay as they are in the text.",
+    "recommend": "Off by default.",
+    "when": "Turn on for documents with formulas.",
+    "todo_verify": "Needs extra models in the artifacts folder (code/formula)."
+  },
   "history": {
     "title": "Run history",
     "what": "All program runs: conversions, indexing, searches and comparisons — with settings, findings, final answer, warnings and durations.",
@@ -746,21 +142,228 @@
     "recommend": "“Repeat” opens the right section with the same settings and question (the run does not start by itself); interrupted ones have “Continue”.",
     "when": "Clearing removes only the run records and their results; the index and converted files stay."
   },
-  "templates": {
-    "title": "Question templates",
-    "what": "Saved questions with the mode, run parameters and custom prompts. “Apply” puts them into the form, “Run” also starts the search.",
-    "more": "—",
-    "less": "—",
-    "recommend": "Save recurring questions (error codes, specifications). Built-in examples cannot be deleted, but you can save your own copy.",
-    "when": "Models are not part of a template — they depend on the PC."
+  "hybrid_risk": {
+    "title": "Hybrid risk",
+    "what": "Hybrid reads only windows around the selected chunks. If the needed fragment was not selected (embeddings missed, the word is written differently), the model will not see it.",
+    "more": "A larger top-K and keyword search reduce the risk.",
+    "less": "Fewer windows — faster, but a higher risk.",
+    "recommend": "If the answer is critical, run a full scan of the same documents with “Expand to full scan”.",
+    "when": "The summary shows “selected X windows of Y” — that number tells how much you save."
   },
-  "profiles": {
-    "title": "Settings profiles",
-    "what": "A snapshot of settings: interface, models, run parameters, Docling, search, paths. Profiles can be saved, loaded, duplicated, renamed, deleted, exported to a .json file and imported on another PC.",
+  "images_scale": {
+    "title": "Image scale",
+    "what": "How much page images are scaled for recognition; keeping page images.",
+    "more": "Better OCR of small text, but more memory and time.",
+    "less": "Less memory, faster, worse small text.",
+    "recommend": "1.0 for ordinary documents; 1.5–2.0 for small fonts.",
+    "when": "If OCR confuses small text."
+  },
+  "index_build": {
+    "title": "Index",
+    "what": "The index consists of chunks (pieces of documents with page numbers), their embeddings and a keyword index (SQLite FTS5). RAG, Hybrid and “Exact words” need it; the full scan does not.",
     "more": "—",
     "less": "—",
-    "recommend": "Keep one per graphics card (for example 8 GB and 12 GB).",
-    "when": "At the first launch the program offers to create a profile for the detected graphics card."
+    "recommend": "Build once: afterwards only changed files are recomputed. Changing the embedding model, chunk size, overlap or prefixes makes the index outdated.",
+    "when": "The index never changes user files; “Clear the index” removes only the index."
+  },
+  "keep_alive": {
+    "title": "keep_alive — how long to keep the model loaded",
+    "what": "How long after a request the model is unloaded from memory (e.g. 5m, 30s).",
+    "more": "The model stays in memory longer — the next request has no loading wait, but memory is occupied.",
+    "less": "Memory is freed sooner but the model reloads before the next request.",
+    "recommend": "5m for normal work; 0 unloads right after the request; -1 never unloads.",
+    "when": "For model comparison on 8 GB set 0 between runs; unload the model before Docling conversion on the GPU.",
+    "recommend_8gb": "On an 8 GB card two models do not fit together: unload the model between runs.",
+    "recommend_12gb": "On 12 GB you can keep one medium model loaded all the time."
+  },
+  "kind": {
+    "title": "LLM and embedding models",
+    "what": "An LLM answers questions; an embedding model turns text into vectors for RAG and hybrid. The kind is taken from the model's capabilities, or from its name and architecture if they are absent.",
+    "more": "—",
+    "less": "—",
+    "recommend": "For multilingual documents choose a multilingual embedding model (e.g. bge-m3).",
+    "when": "If the kind is detected wrongly, fix it with the button in the table."
+  },
+  "kv_cache_type": {
+    "title": "KV cache type (OLLAMA_KV_CACHE_TYPE)",
+    "what": "Storage precision of the attention cache on the Ollama server: f16, q8_0 or q4_0. A server setting; for the estimate enter what you use.",
+    "more": "f16 — best quality, most memory.",
+    "less": "q8_0 nearly halves and q4_0 cuts about 3.5× the context memory — with a small quality loss.",
+    "recommend": "q8_0 is a good compromise. It usually requires Flash Attention.",
+    "when": "When the context does not fit in video memory.",
+    "recommend_8gb": "On 8 GB q8_0 lets you raise the context with the same memory.",
+    "recommend_12gb": "On 12 GB it is needed only if you want context 16384+ with 12–14B models.",
+    "todo_verify": "The Flash Attention requirement and available types depend on the Ollama version."
+  },
+  "manual_vram": {
+    "title": "Video memory entered manually",
+    "what": "If nvidia-smi is missing (non-NVIDIA card, no driver) you can enter the VRAM size manually for the estimate.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Enter your card's video memory in gigabytes.",
+    "when": "Only when the card was not detected automatically.",
+    "recommend_8gb": "8",
+    "recommend_12gb": "12"
+  },
+  "max_loaded_models": {
+    "title": "Models loaded at once (OLLAMA_MAX_LOADED_MODELS)",
+    "what": "How many models the Ollama server may keep in memory at the same time. A server setting.",
+    "more": "Fewer loading waits when switching models (e.g. LLM and embedding model) but more memory in use.",
+    "less": "Models are unloaded on switching — memory is freer.",
+    "recommend": "On 8 GB use 1; on 12 GB use 2 if the embedding model is small.",
+    "when": "For RAG and Hybrid modes where the embedding model and the LLM alternate."
+  },
+  "memory_use": {
+    "title": "Memory: who uses what",
+    "what": "The table shows RAM of the program's processes: the FoliAnt server, the Docling worker (layout and OCR models — usually 3–6 GB RAM plus VRAM), Ollama if the program started it, and the WebView window. Task Manager groups all of them under one “FoliAnt” name.",
+    "more": "After a conversion the Docling worker stays in memory (setting “Keep the worker…”) so the next conversion starts at once.",
+    "less": "Fewer minutes free the memory sooner, but every new conversion reloads the models (tens of seconds).",
+    "recommend": "2–3 minutes. Before a search the program closes an idle Docling worker itself, and after a search it unloads the model from Ollama.",
+    "recommend_8gb": "With 8 GB of VRAM the Docling worker and an Ollama model do not fit together — free one before the other.",
+    "recommend_12gb": "With 12 GB a small model and Docling may coexist, but do not count on it.",
+    "when": "If VRAM or RAM stays occupied after work, press “Free everything”. An Ollama not started by the program is not owned by it: unload its models with “Unload Ollama models”."
+  },
+  "min_p": {
+    "title": "min_p",
+    "what": "Drops words whose probability is below min_p of the best option's probability.",
+    "more": "More cut-off, stricter answer.",
+    "less": "Less cut-off, freer answer.",
+    "recommend": "Keep the default (empty).",
+    "when": "Only when experimenting; not every Ollama version supports it.",
+    "todo_verify": "Check min_p support in the Ollama version in use."
+  },
+  "models_dir": {
+    "title": "Models folder (OLLAMA_MODELS)",
+    "what": "Where Ollama stores downloaded models. A server setting.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Set it if your models are not in the default folder.",
+    "when": "If models are stored on another drive."
+  },
+  "name_template": {
+    "title": "File name template",
+    "what": "How the result is named. Default {path}: the path relative to the selected folder joined with __ (folder__subfolder__file.md), as in the original script.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Keep the default: the binding of Markdown to sources depends on this format.",
+    "when": "Available: {path}, {stem}, {ext}, {parent}, {root}. Equal names get an extension suffix."
+  },
+  "num_batch": {
+    "title": "num_batch — batch size",
+    "what": "How many prompt tokens are processed per pass.",
+    "more": "Long windows are read faster but more memory is used.",
+    "less": "Less memory, slower prompt reading.",
+    "recommend": "Keep the default (usually 512).",
+    "when": "If VRAM runs out on long windows decrease it; if memory is free and windows are long try 1024.",
+    "todo_verify": "The default depends on the Ollama version."
+  },
+  "num_ctx": {
+    "title": "num_ctx — context, tokens",
+    "what": "How many tokens the model holds in mind: prompt and answer together.",
+    "more": "Larger windows fit, but memory grows (KV cache roughly linearly) and processing slows down.",
+    "less": "Saves memory and is faster, but text that does not fit the context is silently truncated.",
+    "recommend": "Choose it so that the video memory traffic light stays green or yellow.",
+    "when": "Change together with the scan window size: window + prompts + answer must fit the context.",
+    "recommend_8gb": "8192 for ~8B models in Q4 on an 8 GB card (the light is usually yellow); for larger contexts use q8_0 KV cache quantization.",
+    "recommend_12gb": "12288–16384 for ~8B models while the estimate stays green; for 12–14B models start with 8192.",
+    "todo_verify": "Max context comes from model_info (<arch>.context_length); behaviour for num_ctx above the maximum depends on the Ollama version."
+  },
+  "num_gpu": {
+    "title": "num_gpu — GPU layers",
+    "what": "How many model layers Ollama places in video memory. By default it decides itself.",
+    "more": "More layers in video memory — faster (up to the memory limit).",
+    "less": "Fewer layers on the GPU: frees VRAM but is noticeably slower (the CPU computes the rest).",
+    "recommend": "Keep the default; change it only if the model does not fit.",
+    "when": "If a model is partly on the CPU and you need to free VRAM for Docling or another program.",
+    "recommend_8gb": "On an 8 GB card you can hand some layers of 12–14B models to the CPU manually, but speed drops several times.",
+    "recommend_12gb": "On 12 GB most models up to 14B in Q4 fit completely.",
+    "todo_verify": "The exact meaning of 999 (“all layers”) may depend on the version."
+  },
+  "num_parallel": {
+    "title": "Parallel requests (OLLAMA_NUM_PARALLEL)",
+    "what": "How many requests the Ollama server processes at once. A server setting.",
+    "more": "The scan can be faster but the KV cache grows proportionally to the number of requests.",
+    "less": "1 — saves memory, requests run strictly one by one.",
+    "recommend": "For scan on 8 GB keep 1.",
+    "when": "Increase only if Ollama is started with this variable and there is clearly enough memory.",
+    "recommend_8gb": "On 8 GB parallelism almost never fits.",
+    "recommend_12gb": "On 12 GB you can try 2 for small models."
+  },
+  "num_predict": {
+    "title": "num_predict — max answer tokens",
+    "what": "Upper bound on the answer length (-1 means unlimited).",
+    "more": "Longer answers are possible but waste context and time.",
+    "less": "The answer may be cut off mid-sentence.",
+    "recommend": "600–1500 for window scan, more for the final answer (2000–4000). The context must hold window + prompts + this limit.",
+    "when": "Increase if window answers get cut off; decrease for speed."
+  },
+  "num_thread": {
+    "title": "num_thread — CPU threads",
+    "what": "How many CPU threads the layers computed on the CPU use.",
+    "more": "Faster CPU part — up to the number of physical cores.",
+    "less": "Slower CPU part.",
+    "recommend": "Usually the number of physical cores: your PCs (i7-11700 and Ryzen 7 3700X) have 8.",
+    "when": "Matters only if part of the model runs on the CPU."
+  },
+  "ocr_engine": {
+    "title": "OCR engine",
+    "what": "EasyOCR (good with Russian and English, can use the GPU), Tesseract (light, needs language files), RapidOCR (fast, ONNX), OcrMac (macOS only), “auto” — Docling decides. Only installed ones are available.",
+    "more": "—",
+    "less": "—",
+    "recommend": "EasyOCR — as in your original script.",
+    "when": "Change it if EasyOCR reads your documents badly or runs slowly.",
+    "todo_verify": "RapidOCR and “auto” language codes are passed as iso:xx; behaviour depends on the Docling version."
+  },
+  "ocr_langs": {
+    "title": "OCR languages",
+    "what": "Which languages the text in the documents is written in.",
+    "more": "More languages — slower and a higher risk of recognition errors.",
+    "less": "Fewer languages — faster and more accurate, but a foreign language will not be recognized.",
+    "recommend": "Pick only what you need. Russian and English by default.",
+    "when": "If the documents contain another language add it (ISO code, e.g. de, fr).",
+    "todo_verify": "If the engine has no model for a language Docling does not substitute it silently but raises an error: the app warns beforehand."
+  },
+  "on_error": {
+    "title": "On a file error",
+    "what": "What to do if one file fails to convert.",
+    "more": "“Stop” — the task fails on the first error.",
+    "less": "“Skip” — the error is recorded, other files continue, failed ones can be retried at the end.",
+    "recommend": "Skip.",
+    "when": "Stop — if errors mean an environment problem rather than a bad file."
+  },
+  "output_formats": {
+    "title": "Output formats",
+    "what": "Markdown is required for search; JSON, HTML, text and doctags are saved next to it optionally.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Markdown is enough.",
+    "when": "The other formats serve other tasks. If you pick them, documents are converted whole instead of in portions (progress per file)."
+  },
+  "pictures": {
+    "title": "Picture classification and description",
+    "what": "Detects the type of pictures and describes them with a separate model.",
+    "more": "Picture descriptions land in the Markdown, but this is very heavy.",
+    "less": "Without them pictures are skipped.",
+    "recommend": "Off by default; picture description is a separate heavy model.",
+    "when": "Only if pictures matter for search.",
+    "todo_verify": "May need to download a model from the network; in offline mode it will not work without a local copy."
+  },
+  "portion_pages": {
+    "title": "Page portion",
+    "what": "A file is converted in portions of N pages; after each one it is written, progress updates and pause is possible.",
+    "more": "Larger portion: less overhead but rarer pause and progress updates.",
+    "less": "Smaller portion: more frequent progress and a precise pause, but more overhead.",
+    "recommend": "10 by default; 0 — the whole document.",
+    "when": "If Docling complains about portions or you need maximum speed on small files.",
+    "todo_verify": "Page numbering with portions is verified on your Docling version."
+  },
+  "preset": {
+    "title": "Presets",
+    "what": "Ready-made parameter sets for search: Fast, Balanced (same as the original script), Accurate.",
+    "more": "“Accurate” — smaller windows and zero temperature: more windows and time, higher recall.",
+    "less": "“Fast” — shorter answers and overlap, hybrid mode recommended: faster but a higher risk of misses.",
+    "recommend": "Start with Balanced.",
+    "when": "Changing any preset parameter by hand switches the choice to Custom."
   },
   "profile_paths": {
     "title": "Do not carry paths",
@@ -770,12 +373,441 @@
     "recommend": "Turn on when moving a profile to another computer.",
     "when": "Applies when saving, loading and exporting."
   },
-  "diagnostics": {
-    "title": "Diagnostics",
-    "what": "A text report about the environment for troubleshooting: versions, OS, GPU, models, the Docling and index state, the last log lines.",
+  "profiles": {
+    "title": "Settings profiles",
+    "what": "A snapshot of settings: interface, models, run parameters, Docling, search, paths. Profiles can be saved, loaded, duplicated, renamed, deleted, exported to a .json file and imported on another PC.",
     "more": "—",
     "less": "—",
-    "recommend": "Attach the report to a problem message.",
-    "when": "The report contains no document contents or question texts; the user's home folder is replaced with ~."
+    "recommend": "Keep one per graphics card (for example 8 GB and 12 GB).",
+    "when": "At the first launch the program offers to create a profile for the detected graphics card."
+  },
+  "quality_report": {
+    "title": "Quality report",
+    "what": "After conversion a per-page report is computed: pages without text, nearly empty (below the character threshold), with very little text (below a share of the document median), with “garbage” characters.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Traffic light: green — no issues; yellow — some suspicious pages; red — more than a third of the pages.",
+    "when": "Mark pages that really have no text as fine. Redo the others with forced OCR."
+  },
+  "rag_batch": {
+    "title": "Embedding batch size",
+    "what": "How many chunks are sent to Ollama in one /api/embed request.",
+    "more": "Faster while memory suffices.",
+    "less": "Slower, but safer on a weak GPU.",
+    "recommend": "16.",
+    "when": "If indexing fails for memory, reduce it.",
+    "recommend_8gb": "8–16.",
+    "recommend_12gb": "16–32."
+  },
+  "rag_chunk_overlap": {
+    "title": "Chunk overlap",
+    "what": "How much text is repeated at the boundary of neighbouring chunks.",
+    "more": "Less chance to cut a thought, but a bigger index.",
+    "less": "A smaller index, but meaning may be lost at the boundary.",
+    "recommend": "≈ 15–20 % of the chunk size.",
+    "when": "—"
+  },
+  "rag_chunk_size": {
+    "title": "Chunk size",
+    "what": "How a document is cut for the index. One chunk is one search unit and one input of the embedding model.",
+    "more": "More context in each fragment, but coarser search and a chunk may not fit the embedding model's context.",
+    "less": "More precise hits, but more chunks (slower indexing) and fragments torn from context (neighbour chunks help).",
+    "recommend": "1000–1500 characters with overlap 200.",
+    "when": "If a warning says the chunk does not fit the model, reduce it."
+  },
+  "rag_fts_weight": {
+    "title": "Keyword search weight",
+    "what": "How strongly keyword search affects the final order compared with embeddings when merging ranks.",
+    "more": "Exact words matter more than meaning.",
+    "less": "Meaning matters more than exact words.",
+    "recommend": "1.0.",
+    "when": "—"
+  },
+  "rag_hybrid_top_k": {
+    "title": "How many places to pick (hybrid)",
+    "what": "How many best chunks the index selects; a window around each is built for the model to read.",
+    "more": "More reliable, but more windows — less saving.",
+    "less": "Faster, but a higher risk of missing the needed one.",
+    "recommend": "30.",
+    "when": "Check “Estimate the selection”: if the window count is close to a full scan, hybrid is pointless."
+  },
+  "rag_hyde": {
+    "title": "Hypothetical answer (HyDE)",
+    "what": "Before searching, the model briefly “answers” the question from its own knowledge, and the search uses the question together with that answer: its wording and style are closer to the document text than a short question.",
+    "more": "—",
+    "less": "Off: the search uses the question only, with no extra model request.",
+    "recommend": "Turn it on for short or general questions; it costs one extra LLM request. If the model invents a wrong answer the search can drift: compare with it switched off.",
+    "when": "When a short question finds the wrong fragments."
+  },
+  "rag_max_windows": {
+    "title": "Maximum windows (hybrid)",
+    "what": "Limits the number of windows the model reads. The rest, the least suspicious, are dropped with a warning.",
+    "more": "—",
+    "less": "—",
+    "recommend": "0 — unlimited; set a number to fit a time budget.",
+    "when": "—"
+  },
+  "rag_neighbors": {
+    "title": "Neighbour chunks",
+    "what": "Add this many neighbours on each side to every found chunk.",
+    "more": "More context around a hit, but the model context fills up faster.",
+    "less": "Only the found pieces.",
+    "recommend": "0–1.",
+    "when": "—"
+  },
+  "rag_no_llm": {
+    "title": "Do not call the model",
+    "what": "RAG shows only the found fragments with pages — no model answer. Instant, no VRAM needed (except for embedding the question).",
+    "more": "—",
+    "less": "—",
+    "recommend": "Turn on to quickly see where the thing is.",
+    "when": "—"
+  },
+  "rag_prefixes": {
+    "title": "Query and document prefixes",
+    "what": "Some embedding models were trained on texts with prefixes and work worse without them: nomic-embed-text — “search_query: ” / “search_document: ”, e5 — “query: ” / “passage: ”.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Leave empty: the program fills them in by model name. bge-m3 and qwen3-embedding need none.",
+    "when": "Changing the prefixes makes the index outdated (documents are recomputed)."
+  },
+  "rag_rerank": {
+    "title": "Re-ranking with the model",
+    "what": "More candidates than needed are taken from the index; the language model rates each from 0 to 10 for the question and the best ones are kept. This improves the accuracy of the RAG answer and of the hybrid selection.",
+    "more": "—",
+    "less": "Off: the order is set by embeddings and keyword search only.",
+    "recommend": "Turn it on when the right fragments are in the results but ranked low. It costs one model request per search; a small fast model works best.",
+    "when": "With long, noisy result lists."
+  },
+  "rag_rerank_model": {
+    "title": "Model for re-ranking",
+    "what": "Which model rates the chunks. By default the same one that answers the question.",
+    "more": "A stronger model rates more precisely but is slower and uses more VRAM.",
+    "less": "A small model is faster; it is usually enough for a “relevant / not relevant” decision.",
+    "recommend": "A small model (3–8B) on 8 GB of VRAM; remember Ollama loads it again when the model changes.",
+    "when": "When the main model is too slow for an extra request."
+  },
+  "rag_rerank_pool": {
+    "title": "Candidates to re-rank",
+    "what": "How many of the best embedding chunks are handed to the model for re-ranking (afterwards the “How many to find” or hybrid top-K remain).",
+    "more": "A better chance to pull the right chunk out of the tail, but a longer model request and a higher risk of not fitting the context.",
+    "less": "Faster, but re-ranking changes almost nothing.",
+    "recommend": "20–40 for a model with an 8192 context.",
+    "when": "If re-ranking misses obviously relevant fragments."
+  },
+  "rag_threshold": {
+    "title": "Similarity threshold",
+    "what": "Minimum cosine similarity of a chunk to the question (0–1); less similar chunks are dropped.",
+    "more": "Only very similar ones — sometimes nothing is found.",
+    "less": "More fragments, including random ones.",
+    "recommend": "0 (off). Tune on results: different models have different scales.",
+    "when": "—"
+  },
+  "rag_top_k": {
+    "title": "How many fragments to take (top-K)",
+    "what": "How many best chunks go into the model's answer (RAG).",
+    "more": "A fuller answer, but more text in the context: extras are dropped with a warning.",
+    "less": "Shorter and faster, but the needed one may be missed.",
+    "recommend": "8 with num_ctx 8192.",
+    "when": "For questions whose answer is spread over a document, take more."
+  },
+  "rag_unload_after": {
+    "title": "Unload the embedding model",
+    "what": "After a search or indexing the embedding model is unloaded from memory.",
+    "more": "—",
+    "less": "Leave off if you search back to back: the model will not reload.",
+    "recommend": "On.",
+    "when": "—"
+  },
+  "rag_use_fts": {
+    "title": "Keyword search next to embeddings",
+    "what": "Chunks that literally contain the question's words (SQLite FTS5, word forms handled) are added to the embedding result; ranks are merged with RRF.",
+    "more": "—",
+    "less": "Without it exact designations (registers, error codes) may be lost: embeddings do not “see” them.",
+    "recommend": "On for technical documentation.",
+    "when": "—"
+  },
+  "rag_words_limit": {
+    "title": "How many results",
+    "what": "Maximum fragments in the “Exact words” output.",
+    "more": "—",
+    "less": "—",
+    "recommend": "50.",
+    "when": "—"
+  },
+  "rag_words_match": {
+    "title": "Word match",
+    "what": "“All words” — a chunk must contain all query words; “any” — at least one, ranked by bm25.",
+    "more": "—",
+    "less": "—",
+    "recommend": "“All words” for codes and designations; “any” for questions in your own words.",
+    "when": "Words with symbols (REG_0x1F, I2C-bus) are searched as a phrase; put exact phrases in quotes."
+  },
+  "recursive": {
+    "title": "Include subfolders",
+    "what": "Search for documents in nested folders too.",
+    "more": "—",
+    "less": "—",
+    "recommend": "On for folders with a complex structure.",
+    "when": "Turn off if you need only top-level files."
+  },
+  "repeat_penalty": {
+    "title": "repeat_penalty",
+    "what": "A penalty for repeating words that already appeared in the text.",
+    "more": "The model avoids repetition more — including verbatim fragments from the document, so quotes get distorted.",
+    "less": "Repetition is allowed, quotes are more exact.",
+    "recommend": "For exact quotes keep it near 1.0 (if unset the model's value applies — often 1.1).",
+    "when": "If answers loop, increase slightly.",
+    "todo_verify": "The default depends on the model (Modelfile)."
+  },
+  "results_view": {
+    "title": "Results view",
+    "what": "Feed — findings as a list; Table — columns with sorting, grouping and copying; With links — like the feed, but [file, p.] references open the source at the right page.",
+    "more": "—",
+    "less": "—",
+    "recommend": "With links.",
+    "when": "For pasting into Excel the table is handy: select rows and copy."
+  },
+  "scan_answer_lang": {
+    "title": "Answer language",
+    "what": "Documents come in different languages, the question in yours. This adds an instruction to the prompt about the language of the answer.",
+    "more": "Quotes are always given verbatim in the original language; only the rest of the text changes.",
+    "less": "“Do not specify” keeps the prompt exactly as in the original script; the model answers as it sees fit.",
+    "recommend": "“As the question”.",
+    "when": "If answers come in the wrong language, choose the language explicitly."
+  },
+  "scan_citations": {
+    "title": "Quote verification",
+    "what": "Quotes in «» and \"\" from the model's answer are checked against the window text: ✔ found, ◐ near (fuzzy match), ✖ not found (possibly invented).",
+    "more": "A stricter “near” threshold gives fewer ◐ and more ✖.",
+    "less": "Turning it off saves a fraction of a second per window but removes protection from invented quotes.",
+    "recommend": "On, threshold 0.90.",
+    "when": "Findings with ✖ are highlighted; hide them with the filter or check them against the source."
+  },
+  "scan_citations_threshold": {
+    "title": "“Near” threshold for quotes",
+    "what": "How close to the window text a quote must be to count as ◐ “near” rather than ✖.",
+    "more": "A higher threshold is stricter.",
+    "less": "A lower threshold lets more quotes count as “near”.",
+    "recommend": "0.90.",
+    "when": "If the model often rephrases quotes slightly, lower it to 0.85."
+  },
+  "scan_final_mode": {
+    "title": "Final step mode",
+    "what": "What to do after reading the windows: build one overall answer, a separate answer per file, or show findings only without a final step.",
+    "more": "The overall and per-file answers need extra model requests.",
+    "less": "“Findings only” is the fastest; the full list of findings is always available.",
+    "recommend": "Overall answer. If there are very many findings the program folds them in steps and tells you so.",
+    "when": "“Per file” is for comparing documents with one another."
+  },
+  "scan_final_num_predict": {
+    "title": "Tokens in the final answer",
+    "what": "Maximum length of the final answer (and of intermediate summaries) in tokens.",
+    "more": "More detail, but less room for excerpts in the final request context — a multi-step final answer becomes likelier.",
+    "less": "A shorter answer and more room for excerpts.",
+    "recommend": "2000.",
+    "when": "If the final answer stops mid-sentence, increase it."
+  },
+  "scan_first": {
+    "title": "Stop at the first finding",
+    "what": "In each file reading stops after the first window with an answer.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Turn on when you only need to know whether the file has an answer.",
+    "when": "For completeness (every place where the topic is mentioned) keep it off."
+  },
+  "scan_glob": {
+    "title": "File mask",
+    "what": "Which files to take from the selected folders, for example *.md.",
+    "more": "—",
+    "less": "—",
+    "recommend": "*.md.",
+    "when": "To narrow the search, e.g. manual_*.md."
+  },
+  "scan_no_think": {
+    "title": "/no_think",
+    "what": "Appends ` /no_think` to the system prompt — a hint for Qwen3-family models not to “think” before answering.",
+    "more": "—",
+    "less": "—",
+    "recommend": "On (as in the original script). The model parameter think is off too.",
+    "when": "For models outside the Qwen3 family the suffix is harmless."
+  },
+  "scan_none_words": {
+    "title": "“Nothing found” words",
+    "what": "An answer counts as empty if it equals such a word (after trimming spaces and punctuation) or starts with it, is shorter than 40 characters and has no digits or quotes.",
+    "more": "—",
+    "less": "—",
+    "recommend": "НЕТ — as in the default prompt.",
+    "when": "If you changed the prompt to make the model answer with another word, enter it here."
+  },
+  "scan_overlap": {
+    "title": "Window overlap",
+    "what": "How much text from the end of a window is repeated at the start of the next one.",
+    "more": "Less chance of losing a thought at a boundary, but more repeated work and duplicate findings.",
+    "less": "Faster, but a needed fragment may be cut in two.",
+    "recommend": "1500 characters for a 10000 window; 500 for the fast preset.",
+    "when": "If answers are often cut at page/window boundaries, increase the overlap."
+  },
+  "scan_parallel": {
+    "title": "Parallel requests",
+    "what": "How many windows are processed at the same time.",
+    "more": "Speeds things up only if Ollama runs with OLLAMA_NUM_PARALLEL above 1; the KV cache grows proportionally and may not fit in VRAM.",
+    "less": "One request at a time is the safest option for 8 GB.",
+    "recommend": "1. Increase only after changing OLLAMA_NUM_PARALLEL on the Models page.",
+    "recommend_8gb": "On 8 GB keep 1.",
+    "recommend_12gb": "On 12 GB you can try 2 with OLLAMA_NUM_PARALLEL=2 and a small num_ctx.",
+    "when": "If the GPU idles between requests and there is VRAM to spare, try 2."
+  },
+  "scan_prompts": {
+    "title": "Prompt templates",
+    "what": "The texts sent to the model can be changed: window search, final answer, per-file summary and the language instruction.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Keep the defaults while results are fine. An edited template is marked; “Reset to default” restores the original.",
+    "when": "Placeholders: {question}, {doc}, {n}, {total}, {text}, {joined}, {lang_instruction}. The word НЕТ in the system prompt is tied to the “Nothing found words” setting."
+  },
+  "scan_recursive": {
+    "title": "Folders recursively",
+    "what": "Also take files from subfolders of a selected folder.",
+    "more": "—",
+    "less": "—",
+    "recommend": "On.",
+    "when": "Turn off if subfolders hold unrelated files."
+  },
+  "scan_unload_after": {
+    "title": "Unload the model after the search",
+    "what": "When the search ends (also on cancel or error) the model is unloaded from VRAM and RAM at once instead of waiting for keep_alive (5 minutes by default).",
+    "more": "—",
+    "less": "Off: the model stays loaded — the next search starts without loading (seconds for 8B, longer for big models) but memory stays occupied.",
+    "recommend": "On. Turn off if you run searches back to back.",
+    "when": "Especially important if you convert with Docling or start other heavy programs after a search."
+  },
+  "scan_window_size": {
+    "title": "Window size",
+    "what": "How much document text the model reads in one request. A document is cut into windows, each processed separately.",
+    "more": "Fewer requests and faster, but the window must fit num_ctx together with prompts and the answer, otherwise Ollama silently truncates the text.",
+    "less": "Safer for weak models and short contexts, but more requests, and a thought may be split at a window boundary (overlap helps).",
+    "recommend": "For num_ctx 8192 — about 10000 characters (≈ 3000 tokens). The accurate preset uses 6000.",
+    "recommend_8gb": "On 8 GB num_ctx is usually 8192: a window of 6000–10000 characters.",
+    "recommend_12gb": "On 12 GB you can raise num_ctx to 16384 and the window to 20000 characters.",
+    "when": "If the summary or result warns about truncation, shrink the window or raise num_ctx."
+  },
+  "scan_window_unit": {
+    "title": "Window unit",
+    "what": "The window size can be set in characters (as in the original script) or in tokens.",
+    "more": "In tokens the size follows the model's real context: the program calibrates characters per token from the first request.",
+    "less": "In characters everything is predictable and reproducible, but the token count depends on language and model.",
+    "recommend": "Characters by default. Tokens are handy when you tune the window to num_ctx.",
+    "when": "For mixed-language documents or code, characters per token vary — choose tokens then."
+  },
+  "search_mode": {
+    "title": "Search mode",
+    "what": "How the answer is found: “Full scan” reads every window of every selected document, “RAG” picks similar fragments by embeddings, “Hybrid” reads only windows around suspicious places.",
+    "more": "Full scan is the most reliable: nothing is skipped, but it is the slowest (time grows with the document volume).",
+    "less": "RAG and Hybrid are faster but may miss a needed fragment if it was not selected.",
+    "recommend": "Full scan for a precise answer over a small set; Hybrid for large archives.",
+    "when": "Choose full scan when you must be sure all the text was taken into account."
+  },
+  "search_scope": {
+    "title": "Search scope",
+    "what": "Which documents the model reads: converted documents ticked in the list, plus folders (recursively) and single .md files added manually.",
+    "more": "More documents mean more windows and a longer search; the window count and time estimate are in the summary.",
+    "less": "Fewer documents are faster, but the answer may ignore a relevant file.",
+    "recommend": "Tick only documents that may contain the answer. “Whole work folder” takes everything in the Docling output folder.",
+    "when": "A folder with ready .md files from earlier runs works too: add it with “Folder with .md”."
+  },
+  "seed": {
+    "title": "seed — random seed",
+    "what": "Fixes the random sequence of generation.",
+    "more": "—",
+    "less": "—",
+    "recommend": "With a fixed seed and low temperature results are repeatable — useful when comparing models.",
+    "when": "Set it when comparing two models and when debugging; leave empty otherwise."
+  },
+  "skip_existing": {
+    "title": "Skip finished files",
+    "what": "If the Markdown already exists and the source has not changed, the file is skipped (as in the original script).",
+    "more": "—",
+    "less": "Off: all selected files are converted again.",
+    "recommend": "On — an interrupted conversion can simply be started again.",
+    "when": "Turn off to reconvert with different settings."
+  },
+  "stop": {
+    "title": "stop — stop sequences",
+    "what": "Strings that make the model stop generating when they appear.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Not needed for search.",
+    "when": "Only if the model keeps adding extra text after the needed format."
+  },
+  "tables": {
+    "title": "Tables and mode",
+    "what": "Table structure recognition. “Accurate” keeps the structure better, “fast” is faster.",
+    "more": "Accurate: fewer errors in complex tables, slower.",
+    "less": "Fast: faster, possible errors in complex tables.",
+    "recommend": "For technical documentation with tables — accurate.",
+    "when": "Turn it off if there are no tables and you need speed."
+  },
+  "temperature": {
+    "title": "temperature",
+    "what": "Randomness of the model's answers.",
+    "more": "More varied answers, but a higher risk of invention and inexact quotes.",
+    "less": "More stable and repeatable answers.",
+    "recommend": "For search and verbatim quotes use 0–0.2. Does not depend on the GPU.",
+    "when": "Almost never: keep it low for search."
+  },
+  "templates": {
+    "title": "Question templates",
+    "what": "Saved questions with the mode, run parameters and custom prompts. “Apply” puts them into the form, “Run” also starts the search.",
+    "more": "—",
+    "less": "—",
+    "recommend": "Save recurring questions (error codes, specifications). Built-in examples cannot be deleted, but you can save your own copy.",
+    "when": "Models are not part of a template — they depend on the PC."
+  },
+  "think": {
+    "title": "think — reasoning mode",
+    "what": "For models with reasoning support the model first “thinks” and then answers.",
+    "more": "Answers are sometimes better but noticeably slower and use more tokens.",
+    "less": "Faster; usually enough for window search.",
+    "recommend": "Keep it off for scan (as in the original script).",
+    "when": "Turn it on for hard questions at the final step. The parameter is sent only to models that report the thinking capability."
+  },
+  "top_k": {
+    "title": "top_k",
+    "what": "Pick the next word only among the top_k most probable options.",
+    "more": "More options, more varied answers.",
+    "less": "Fewer options, more cautious answers.",
+    "recommend": "Keep the default (empty); many models use 40.",
+    "when": "Almost never for search.",
+    "todo_verify": "The default depends on the model/Ollama version."
+  },
+  "top_p": {
+    "title": "top_p",
+    "what": "Limits word choice to the most probable words whose total probability does not exceed top_p.",
+    "more": "Wider choice, more varied answers.",
+    "less": "Narrower choice, more cautious answers.",
+    "recommend": "Keep the model default (empty) for search.",
+    "when": "Only deliberately, when experimenting with quality."
+  },
+  "unload_ollama": {
+    "title": "Unload Ollama models",
+    "what": "Unload Ollama models from video memory before conversion on the GPU.",
+    "more": "On: Docling gets all the video memory and does not clash with Ollama.",
+    "less": "Off: video memory shortage and slowdown are possible.",
+    "recommend": "Keep it on if the device is auto or CUDA.",
+    "when": "Turn off only if conversion runs on the CPU.",
+    "recommend_8gb": "Must stay on: Docling and a model do not fit together on 8 GB.",
+    "recommend_12gb": "Better keep it on; on 12 GB a small model sometimes fits."
+  },
+  "vram_estimate": {
+    "title": "Video memory estimate",
+    "what": "An approximate calculation: model weights (file size) + KV cache (per layer: KV heads × (K length + V length) × min(context, window) × bytes × parallelism; recurrent layers have no KV) + 0.5 GB service overhead.",
+    "more": "Larger context and parallelism — bigger KV cache.",
+    "less": "Smaller context, stronger KV or model quantization — less memory.",
+    "recommend": "Traffic light: green — more than 1 GB of headroom; yellow — fits barely; red — does not fit, some layers go to the CPU. The estimate is approximate and compared with the fact from /api/ps.",
+    "when": "Look at it before a long scan and when choosing num_ctx.",
+    "recommend_8gb": "On an 8 GB card an 8B Q4 model at context 8192 is usually “yellow”: if speed dropped, reduce the context.",
+    "recommend_12gb": "On 12 GB the headroom is usually “green” for models up to 14B in Q4 at context up to 16384.",
+    "todo_verify": "The layer layout comes from model_info; if it is not fully reported, part of the KV cache is assumed."
   }
 }

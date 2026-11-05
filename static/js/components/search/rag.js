@@ -62,7 +62,7 @@ export function IndexCard({ mode, rag, spec, onRag, embed, models, plan, onBuild
 }
 
 // Параметры поиска по режиму
-export function RagOptions({ mode, rag, spec, onRag, preview, previewBusy, onPreview, canPreview }) {
+export function RagOptions({ mode, rag, spec, onRag, preview, previewBusy, onPreview, canPreview, models }) {
   const { numField, sw, set } = useRagField(rag, onRag, spec);
   if (mode === 'scan') return null;
   return html`<section class="card"><h2>${t(`rag.opts.${mode}`)}</h2>
@@ -73,8 +73,13 @@ export function RagOptions({ mode, rag, spec, onRag, preview, previewBusy, onPre
       ${mode === 'words' ? html`${numField('words_limit')}
         <${Field} id="ro-words_match" label=${t('rag.opt.words_match')} help="rag_words_match"><${Segmented} value=${rag.words_match} ariaLabel=${t('rag.opt.words_match')}
           onChange=${(v) => set('words_match', v)} options=${[{ value: 'all', label: t('rag.words_match.all') }, { value: 'any', label: t('rag.words_match.any') }]} /><//>` : null}
+      ${mode === 'rag' || mode === 'hybrid' ? html`${sw('hyde')}${sw('rerank')}` : null}
+      ${(mode === 'rag' || mode === 'hybrid') && rag.rerank ? html`${numField('rerank_pool')}
+        <${Field} id="ro-rerank_model" label=${t('rag.opt.rerank_model')} help="rag_rerank_model">
+          <${ModelSelect} models=${models} kind="llm" value=${rag.rerank_model} emptyLabel=${t('search.same_model')} onChange=${(v) => set('rerank_model', v)} /><//>` : null}
       ${sw('unload_after')}
     </div>
+    ${(mode === 'rag' || mode === 'hybrid') && (rag.hyde || rag.rerank) ? html`<p class="muted small-text">${t('rag.boost_cost')}</p>` : null}
     ${mode === 'hybrid' ? html`<div class="hybrid-preview">
         <div class="row first"><button type="button" class="btn" disabled=${!canPreview || previewBusy} onClick=${onPreview}>${t('rag.preview')}</button>
           <${HelpButton} id="hybrid_risk" /></div>

@@ -179,3 +179,59 @@ def test_merge_expand_and_split_spans():
     parts = _split_long(text, 0, len(text), 500, 50)
     assert len(parts) > 3 and all(b - a <= 500 for a, b in parts) and parts[0][0] == 0 and parts[-1][1] == len(text)
     assert _split_long(text, 10, 400, 500, 50) == [(10, 400)]
+
+
+# ---------------------------------- HyDE и переранжирование ---------------------------------------------------
+import asyncio  # noqa: E402
+
+from app.ollama.client import ChatResult, OllamaError  # noqa: E402
+from app.rag import boost  # noqa: E402
+from app.rag.retrieve import Hit  # noqa: E402
+
+
+class FakeOllama:
+    def __init__(self, reply="", error=None):
+        self.reply, self.error, self.calls = reply, error, []
+        self.catalog = {}
+        outer = self
+
+        class Client:
+            async def chat(self, model, messages, **kw):
+                outer.calls.append((model, messages, kw))
+                if outer.error:
+                    raise outer.error
+                return ChatResult(outer.reply)
+        self.client = Client()
+
+
+def hit(i, text):
+    return Hit(chunk_id=i, doc_id=1, md_path="/a.md", idx=i, start=0, end=len(text), page_lo=1, page_hi=1, text=text)
+
+
+def test_parse_scores_accepts_json_and_plain_numbers_and_rejects_short_answers():
+    assert boost.parse_scores("[3, 9, 0]", 3) == [3.0, 9.0, 0.0]
+    assert boost.parse_scores("Оценки: [2, 15, 1]", 3) == [2.0, 10.0, 1.0]          # значения обрезаются до 0..10
+    assert boost.parse_scores("4 8 6", 3) == [4.0, 8.0, 6.0]
+    assert boost.parse_scores("[1, 2]", 3) is None and boost.parse_scores("нет оценок", 2) is None
+
+
+def test_rerank_orders_by_model_score_keeps_ties_stable_and_trims():
+    hits = [hit(0, "a"), hit(1, "b"), hit(2, "c"), hit(3, "d")]
+    ai = FakeOllama("[2, 9, 9, 5]")
+    out, ok = asyncio.run(boost.rerank(ai, "m", "вопрос?", hits, 3, {}))
+    assert ok and [h.chunk_id for h in out] == [1, 2, 3]
+    assert "[1] a" in ai.calls[0][1][1]["content"] and "вопрос?" in ai.calls[0][1][1]["content"]
+
+
+def test_rerank_keeps_original_order_when_the_model_is_useless_or_fails():
+    hits = [hit(0, "a"), hit(1, "b"), hit(2, "c")]
+    out, ok = asyncio.run(boost.rerank(FakeOllama("не знаю"), "m", "q", hits, 2, {}))
+    assert not ok and [h.chunk_id for h in out] == [0, 1]
+    out, ok = asyncio.run(boost.rerank(FakeOllama(error=OllamaError("http_error", "x")), "m", "q", hits, 2, {}))
+    assert not ok and [h.chunk_id for h in out] == [0, 1]
+    assert asyncio.run(boost.rerank(FakeOllama(), "m", "q", hits[:1], 5, {})) == (hits[:1], True)
+
+
+def test_hyde_returns_the_hypothetical_answer_or_empty_on_model_errors():
+    assert asyncio.run(boost.hypothetical_answer(FakeOllama("  Напряжение 5 В.  "), "m", "Какое напряжение?", {})) == "Напряжение 5 В."
+    assert asyncio.run(boost.hypothetical_answer(FakeOllama(error=OllamaError("http_error", "x")), "m", "q", {})) == ""

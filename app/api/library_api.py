@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from .. import diagnostics, profiles as PF
@@ -16,6 +17,7 @@ from ..scan import options as SO
 from ..templates_store import TemplateStore
 from .deps import err, svc
 from .history_api import export_dir
+from .search_api import ScanBody, search_scan
 
 router = APIRouter()
 
@@ -107,6 +109,46 @@ async def templates_use(request: Request, tid: int):
     applied = s.settings.set_many(values) if values else {}
     store.touch(tid)
     return {"template": store.get(tid), "applied": list(applied), "values": applied}
+
+
+class BatchBody(BaseModel):
+    ids: list[int]
+    targets: list[str]
+
+
+@router.post("/templates/batch", status_code=201)
+async def templates_batch(request: Request, body: BatchBody):
+    """Набор шаблонов: по одному запуску поиска на каждый шаблон по одним и тем же документам. Запуски встают в общую очередь;
+    настройки пользователя не меняются. Не запустившиеся шаблоны перечисляются с причиной."""
+    s = svc(request)
+    ids = list(dict.fromkeys(body.ids))
+    if not ids or len(ids) > 20:
+        raise err(422, "bad_batch", "Выберите от 1 до 20 шаблонов")
+    if not body.targets:
+        raise err(422, "no_targets", "Не выбраны документы")
+    store = TemplateStore(s.db)
+    batch = uuid.uuid4().hex[:10]
+    started: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
+    for tid in ids:
+        t = store.get(tid)
+        if t is None:
+            failed.append({"id": tid, "name": "", "reason": "not_found"})
+            continue
+        cfg = t["settings"]
+        scan = {**(cfg.get("scan") or s.settings.get("scan.options")), "prompts": t["prompts"]}
+        sb = ScanBody(question=t["question"], targets=body.targets, mode=cfg.get("mode") or str(s.settings.get("search.mode")), scan=scan,
+                      rag=cfg.get("rag"), params=cfg.get("params"), batch=batch)
+        try:
+            task = (await search_scan(request, sb))["task"]
+            store.touch(tid)
+            started.append({"template_id": tid, "name": t["name"], "task_id": task["id"]})
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {}
+            failed.append({"id": tid, "name": t["name"], "reason": detail.get("code") or str(exc.detail)})
+    if not started:
+        raise err(409, "batch_failed", "Ни один шаблон не удалось запустить", failed=failed)
+    return {"batch": batch, "started": started, "failed": failed}
 
 
 # --- профили ----------------------------------------------------------------------------------------------------

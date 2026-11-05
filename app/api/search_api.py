@@ -45,6 +45,7 @@ class ScanBody(BaseModel):
     rag: dict[str, Any] | None = None
     llm_b: str | None = None
     compare: dict[str, Any] | None = None
+    batch: str | None = None          # запуск входит в набор шаблонов: настройки пользователя при этом не перезаписываются
 
 
 MODES = ("scan", "rag", "hybrid", "words")
@@ -152,24 +153,30 @@ async def _compare_part(request: Request, s, body: ScanBody, r: dict[str, Any], 
     reasons: list[str] = []
     if mode not in ("scan", "hybrid"):
         reasons.append("compare_mode")
+    sides = CMP.build_sides(r["llm"], r["llm_b"], opt)
     if not r["llm_b"]:
         reasons.append("no_model_b")
-    elif r["llm_b"] == r["llm"]:
+    elif any(not x["llm"] for x in sides[2:]):
+        reasons.append("no_model_extra")
+    elif CMP.duplicate_sides(sides):
         reasons.append("same_model")
     n_all = plan["windows"]
     n = n_all if opt["sample_mode"] == "all" else min(opt["n"], n_all) if mode == "scan" else opt["n"]
     st = ScanStore(s.db)
-    ra = st.recent_rate(r["llm"], int(r["params"]["num_ctx"]), so["parallel"]) if r["llm"] else None
-    rb = st.recent_rate(r["llm_b"], int(r["params"]["num_ctx"]), so["parallel"]) if r["llm_b"] else None
-    est = {"a": n * ra / so["parallel"] if ra else None, "b": n * rb / so["parallel"] if rb else None}
+    rates = [st.recent_rate(x["llm"], int({**r["params"], **x["params"]}["num_ctx"]), so["parallel"]) if x["llm"] else None for x in sides]
+    ests = [n * rate / so["parallel"] if rate else None for rate in rates]
     warnings: list[dict] = []
-    if r["llm_b"] and r["llm_b"] != r["llm"]:
-        chk = await check_warnings(request, CheckBody(
-            mode="scan", llm=r["llm_b"], llm_final=r["llm_b"], params=r["params"],
-            window={"size": so["window_size"], "unit": so["window_unit"], "overlap": so["overlap"]}, parallel=so["parallel"]))
-        warnings = [{**w, "params": {**(w.get("params") or {}), "side": "B"}} for w in chk["warnings"] if w["code"] != "OLLAMA_DOWN"]
-    return ({"n": n, "n_all": n_all, "rate_a": ra, "rate_b": rb, "est_a": est["a"], "est_b": est["b"],
-             "est_seconds": (est["a"] + est["b"]) if est["a"] and est["b"] else None, "sample_mode": opt["sample_mode"]},
+    seen = {r["llm"]}
+    for x in sides[1:]:
+        if x["llm"] and (x["llm"] not in seen or x["params"]):
+            seen.add(x["llm"])
+            chk = await check_warnings(request, CheckBody(
+                mode="scan", llm=x["llm"], llm_final=x["llm"], params={**r["params"], **x["params"]},
+                window={"size": so["window_size"], "unit": so["window_unit"], "overlap": so["overlap"]}, parallel=so["parallel"]))
+            warnings += [{**w, "params": {**(w.get("params") or {}), "side": x["label"]}} for w in chk["warnings"] if w["code"] != "OLLAMA_DOWN"]
+    return ({"n": n, "n_all": n_all, "rate_a": rates[0], "rate_b": rates[1], "est_a": ests[0], "est_b": ests[1],
+             "ests": {x["label"]: e for x, e in zip(sides, ests)}, "sides": len(sides),
+             "est_seconds": sum(ests) if all(ests) else None, "sample_mode": opt["sample_mode"]},
             warnings, reasons)
 
 
@@ -241,7 +248,7 @@ async def search_preview(request: Request, body: ScanBody):
     ov = max(0, min(int(so["overlap"] * cpt) if so["window_unit"] == "tokens" else int(so["overlap"]), win - 1))
     try:
         sel = await select_spans(s.ollama, store, question=body.question, md_paths=ready, embed_model=r["embed_model"], rag=r["rag"],
-                                 win_chars=win, overlap_chars=ov)
+                                 win_chars=win, overlap_chars=ov, llm=r["llm"], params=r["params"])
     except OllamaError as exc:
         raise err(502, exc.code, str(exc))
     if r["rag"]["unload_after"]:
@@ -251,6 +258,64 @@ async def search_preview(request: Request, body: ScanBody):
             pass
     return {"selected": sel.selected, "possible": sel.possible, "savings_pct": sel.savings_pct, "capped": sel.capped,
             "docs": len(sel.spans), "chunks": len(sel.hits), "indexed_docs": len(ready), "total_docs": len(files)}
+
+
+def hybrid_recall_report(findings: list[dict[str, Any]], windows: dict[tuple[int, int], dict[str, Any]], docs: dict[int, dict[str, Any]],
+                         spans: dict[str, list[tuple[int, int, float]]]) -> dict[str, Any]:
+    """Какие окна с находками полного скана попали бы в отбор гибрида (центр окна внутри выбранного места)."""
+    seen: set[tuple[int, int]] = set()
+    missed: list[dict[str, Any]] = []
+    covered = 0
+    for f in findings:
+        key = (f["doc_idx"], f["idx"])
+        w, d = windows.get(key), docs.get(f["doc_idx"])
+        if key in seen or w is None or d is None:
+            continue
+        seen.add(key)
+        centre = (w["start"] + w["end"]) // 2
+        if any(a <= centre < b for a, b, _ in spans.get(d["md_path"], [])):
+            covered += 1
+        else:
+            missed.append({"doc": f["doc"], "md_path": f["md_path"], "where": f["where"], "text": f["text"][:300]})
+    total = len(seen)
+    return {"found_windows": total, "covered": covered, "missed": missed, "recall_pct": round(100 * covered / total) if total else None}
+
+
+@router.post("/search/{task_id}/hybrid-recall")
+async def hybrid_recall(request: Request, task_id: str):
+    """Сравнение режимов: сколько окон с находками полного скана гибрид пропустил бы по текущему индексу (эмбеддинги нужны)."""
+    s = svc(request)
+    t = _task_row(s, task_id)
+    if t["kind"] != engine.KIND or (t["params"].get("mode") or "scan") != "scan":
+        raise err(422, "not_a_scan", task_id)
+    if t["state"] in ACTIVE_STATES:
+        raise err(409, "bad_state", "Задача ещё выполняется")
+    p = t["params"]
+    r = _resolve(s, ScanBody(question=p.get("question", ""), targets=p.get("targets") or [], scan=p.get("scan"), rag=p.get("rag"),
+                             embed_model=p.get("embed_model") or None))
+    if not r["embed_model"]:
+        raise err(422, "no_embed_model", "Не выбрана эмбеддинг-модель")
+    st, store = ScanStore(s.db), IndexStore(s.db)
+    docs = {d["doc_idx"]: d for d in st.docs(task_id)}
+    ready = [d["md_path"] for d in docs.values() if (row := store.doc(d["md_path"])) and row["emb_model"] == r["embed_model"] and not store.null_embeddings(row["id"])]
+    if not ready:
+        raise err(409, "index_missing", "Индекс не построен")
+    win = max((d["win_chars"] for d in docs.values()), default=0) or 1
+    so = r["scan"]
+    ov = max(0, min(int(so["overlap"] * (W.CHARS_PER_TOKEN_DEFAULT if so["window_unit"] == "tokens" else 1)), win - 1))
+    try:
+        sel = await select_spans(s.ollama, store, question=p.get("question", ""), md_paths=ready, embed_model=r["embed_model"], rag=r["rag"],
+                                 win_chars=win, overlap_chars=ov, llm=r["llm"], params=r["params"])
+    except OllamaError as exc:
+        raise err(502, exc.code, str(exc))
+    if r["rag"]["unload_after"]:
+        try:
+            await s.ollama.client.unload(r["embed_model"])
+        except OllamaError:
+            pass
+    wins = {(w["doc_idx"], w["idx"]): w for w in st.windows(task_id) if w["sub"] == 0}
+    rep = hybrid_recall_report(st.findings(task_id), wins, docs, sel.spans)
+    return {**rep, "selected": sel.selected, "possible": sel.possible, "savings_pct": sel.savings_pct, "indexed_docs": len(ready), "total_docs": len(docs)}
 
 
 @router.post("/search/scan", status_code=201)
@@ -288,10 +353,13 @@ async def search_scan(request: Request, body: ScanBody):
     params = {"question": q, "targets": body.targets, "mode": mode, "llm": r["llm"], "llm_final": r["llm_final"],
               "params": r["params"], "scan": r["scan"], "rag": r["rag"], "embed_model": r["embed_model"],
               "plan": {k: plan[k] for k in ("files", "windows", "chars")}}
-    try:
-        s.settings.set_many({"search.targets": body.targets, "scan.options": r["scan"], "rag.options": r["rag"], "search.mode": mode})
-    except SettingError:
-        pass
+    if body.batch:
+        params["batch"] = body.batch
+    else:
+        try:
+            s.settings.set_many({"search.targets": body.targets, "scan.options": r["scan"], "rag.options": r["rag"], "search.mode": mode})
+        except SettingError:
+            pass
     title = q.lstrip("@") or q                      # «@ключ» в заголовке задачи означает ключ i18n
     title = title if len(title) <= TITLE_LEN else title[:TITLE_LEN - 1] + "…"
     task = s.tasks.create(_kind_for(mode), params, title)
@@ -515,15 +583,19 @@ async def search_compare(request: Request, body: ScanBody):
     r = _resolve(s, body)
     if not r["llm"] or not r["llm_b"]:
         raise err(422, "no_model", "Выберите модели A и B")
-    if r["llm"] == r["llm_b"]:
-        raise err(422, "same_model", "Модели A и B совпадают")
+    sides = CMP.build_sides(r["llm"], r["llm_b"], r["compare"])
+    if any(not x["llm"] for x in sides):
+        raise err(422, "no_model", "Выберите модели для всех сторон сравнения")
+    if CMP.duplicate_sides(sides):
+        raise err(422, "same_model", "Две стороны сравнения совпадают: измените модель или параметры")
     files = await asyncio.to_thread(engine.expand_targets, body.targets, r["scan"]["glob"], r["scan"]["recursive"])
     if not files:
         raise err(422, "no_files", "По выбранным путям и маске файлов не найдено")
     blocking: list[dict] = []
-    for model in (r["llm"], r["llm_b"]):
+    for x in sides:
+        model = x["llm"]
         check = await check_warnings(request, CheckBody(
-            mode="hybrid" if mode == "hybrid" else "scan", llm=model, llm_final=model, embed=r["embed_model"], params=r["params"],
+            mode="hybrid" if mode == "hybrid" else "scan", llm=model, llm_final=model, embed=r["embed_model"], params={**r["params"], **x["params"]},
             window={"size": r["scan"]["window_size"], "unit": r["scan"]["window_unit"], "overlap": r["scan"]["overlap"]},
             parallel=r["scan"]["parallel"]))
         blocking += [w for w in check["warnings"] if w["level"] == "error"]
@@ -568,7 +640,7 @@ async def compare_use(request: Request, task_id: str, body: UseBody):
     t = _compare_task(s, task_id)
     if t["state"] in ACTIVE_STATES:
         raise err(409, "bad_state", "Сравнение ещё выполняется")
-    if body.side not in ("A", "B"):
+    if body.side not in [x["label"] for x in CMP._sides_of(s.db, task_id)]:
         raise err(422, "bad_side", body.side)
     try:
         return await asyncio.to_thread(CMP.use_side, s.db, task_id, body.side)

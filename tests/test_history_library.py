@@ -395,3 +395,27 @@ def test_history_compare_rejects_comparison_runs(sc):
     cid = r.json()["task"]["id"]
     wait_task(sc, cid)
     assert sc.get("/api/history/compare", params={"a": t1, "b": cid}).status_code == 422
+
+
+# ---------------------------------- набор шаблонов ------------------------------------------------------------
+def test_template_batch_runs_each_template_over_the_same_documents_without_touching_settings(sc):
+    t1 = sc.post("/api/templates", json={"name": "a", "question": QUESTION, "settings": {"mode": "scan", "scan": {"window_size": 900, "overlap": 90}}}).json()["template"]
+    t2 = sc.post("/api/templates", json={"name": "b", "question": "Какой ток потребления?", "settings": {"mode": "scan", "scan": {"window_size": 1200, "overlap": 100}}}).json()["template"]
+    before = sc.get("/api/settings").json()["values"]["scan.options"]
+    r = sc.post("/api/templates/batch", json={"ids": [t1["id"], t2["id"], 9999], "targets": [str(sc.docs_dir)]})
+    assert r.status_code == 201, r.text
+    out = r.json()
+    assert len(out["started"]) == 2 and out["failed"] == [{"id": 9999, "name": "", "reason": "not_found"}]
+    runs = [wait_task(sc, s["task_id"]) for s in out["started"]]
+    assert [v["state"] for v in runs] == ["done", "done"] and [v["params"]["scan"]["window_size"] for v in runs] == [900, 1200]
+    assert {v["params"]["batch"] for v in runs} == {out["batch"]}
+    assert sc.get("/api/settings").json()["values"]["scan.options"] == before                   # настройки пользователя не изменились
+    xl = sc.post("/api/history/export", json={"ids": [s["task_id"] for s in out["started"]]}).json()
+    assert xl["runs"] == 2
+
+
+def test_template_batch_validation(sc):
+    assert sc.post("/api/templates/batch", json={"ids": [], "targets": ["x"]}).status_code == 422
+    assert sc.post("/api/templates/batch", json={"ids": [1], "targets": []}).status_code == 422
+    r = sc.post("/api/templates/batch", json={"ids": [9999], "targets": [str(sc.docs_dir)]})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "batch_failed"

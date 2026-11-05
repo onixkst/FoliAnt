@@ -11,6 +11,7 @@ import numpy as np
 
 from ..ollama.client import OllamaClient
 from ..scan import windows as W
+from . import boost
 from . import options as RO
 from .retrieve import Hit, retrieve
 from .store import IndexStore, normalize_rows
@@ -66,15 +67,25 @@ def _split_long(text: str, s: int, e: int, win: int, overlap: int) -> list[tuple
 
 
 async def select_spans(ollama, store: IndexStore, *, question: str, md_paths: list[str], embed_model: str, rag: dict[str, Any],
-                       win_chars: int, overlap_chars: int) -> Selection:
+                       win_chars: int, overlap_chars: int, llm: str = "", params: dict[str, Any] | None = None) -> Selection:
+    """`llm` и `params` нужны только для HyDE и переранжирования (`rag.hyde`, `rag.rerank`); без модели эти шаги пропускаются."""
     ids = store.doc_ids_for(md_paths)
     if not ids:
         return Selection()
     qp, _ = RO.prefixes(rag, embed_model)
-    qvec = await embed_question(ollama.client, embed_model, question, qp)
+    params = params or {}
+    query_text = question
+    if rag.get("hyde") and llm:
+        hyp = await boost.hypothetical_answer(ollama, llm, question, params)
+        query_text = f"{question}\n{hyp}" if hyp else question
+    qvec = await embed_question(ollama.client, embed_model, query_text, qp)
+    reranker = (rag.get("rerank_model") or llm) if rag.get("rerank") else ""
+    top_k = max(rag["hybrid_top_k"], rag["rerank_pool"]) if reranker else rag["hybrid_top_k"]
     hits, _q = await asyncio.to_thread(
-        retrieve, store, doc_ids=list(ids.values()), question=question, qvec=qvec, model=embed_model, top_k=rag["hybrid_top_k"],
+        retrieve, store, doc_ids=list(ids.values()), question=question, qvec=qvec, model=embed_model, top_k=top_k,
         threshold=rag["threshold"], use_fts=rag["use_fts"], fts_weight=rag["fts_weight"], fts_mode="any", neighbors=0)
+    if reranker and len(hits) > 1:
+        hits, _ok = await boost.rerank(ollama, reranker, question, hits, rag["hybrid_top_k"], params)
     sel = Selection(hits=hits)
     by_doc: dict[str, list[tuple[int, int, float]]] = {}
     chars: dict[str, int] = {}

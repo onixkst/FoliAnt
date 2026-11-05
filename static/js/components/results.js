@@ -8,7 +8,7 @@ import { WarningList } from './warnings.js';
 import { ViewerPanel } from './viewerpanel.js';
 import { loadScanResult, retryScan, expandToFullScan, markQuoteOk, REF_RE, sourceOf } from '../search-api.js';
 import { saveSetting } from '../models-api.js';
-import { get } from '../api.js';
+import { get, post } from '../api.js';
 import { ExportBar } from './exportbar.js';
 import { questionTerms } from '../viewer/textmatch.js';
 
@@ -171,6 +171,8 @@ export function ScanResults({ id }) {
   const finishedKey = task ? `${task.state}:${task.finished || ''}` : '';
   useEffect(() => { loadScanResult(id).catch(() => {}); }, [id, finishedKey]);
   const [qstats, setQstats] = useState([]);
+  const [recall, setRecall] = useState(null);
+  const [recallBusy, setRecallBusy] = useState(false);
   const marked = res ? res.findings.filter((f) => f.user_ok).length : 0;
   useEffect(() => { get('/search/quote-stats').then((r) => setQstats(r.models.filter((m) => m.false_flags > 0))).catch(() => {}); }, [id, marked]);
   useEffect(() => { setTarget(null); }, [id]);
@@ -185,6 +187,12 @@ export function ScanResults({ id }) {
   const docs = [...new Set(res.findings.map((f) => f.doc))];
   const open = (a) => setTarget({ md: a.md, name: a.name, page: a.page, pageHi: a.pageHi, highlights: a.highlights, terms: questionTerms(task.params?.question || '', t('viewer.stopwords').split(',')), key: Date.now() });
   const running = ACTIVE.includes(task.state);
+  const checkHybrid = async () => {                  // сколько окон с находками пропустил бы гибрид
+    setRecallBusy(true);
+    try { setRecall(await post(`/search/${id}/hybrid-recall`, {})); }
+    catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    setRecallBusy(false);
+  };
   const mark = (f, ok) => markQuoteOk(id, f, ok).catch((e) => toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }));
   const q = res.findings.reduce((a, f) => ({ ok: a.ok + f.q_ok, near: a.near + f.q_near, bad: a.bad + f.q_bad }), { ok: 0, near: 0, bad: 0 });
   return html`<div class=${`results${target ? ' with-viewer' : ''}`}>
@@ -194,11 +202,18 @@ export function ScanResults({ id }) {
         : !running && res.has_result && !res.findings.length ? html`<section class="card"><p>${t('res.nothing')}</p></section>` : null}
       ${res.stat && res.stat.hybrid && res.stat.hybrid.possible ? html`<section class="card hybrid-note"><${Icon} name="info" size=${16} /> ${t('res.hybrid_selected', { selected: res.stat.hybrid.selected, possible: res.stat.hybrid.possible })} <span class="muted">${t('rag.hybrid_risk')}</span></section>` : null}
       <${Banner} id=${id} task=${task} res=${res} />
+      ${recall ? html`<section class="card hybrid-note"><h3>${t('res.hybrid_recall_title')}</h3>
+        <p>${t('res.hybrid_recall', { covered: recall.covered, total: recall.found_windows, pct: recall.recall_pct ?? 0, selected: recall.selected, possible: recall.possible, savings: recall.savings_pct })}</p>
+        ${recall.missed.length ? html`<details class="adv-details"><summary>${t('res.hybrid_missed', { n: recall.missed.length })}</summary>
+          <ul>${recall.missed.map((m, i) => html`<li key=${i}><b>[${m.doc}${m.where ? `, ${m.where}` : ''}]</b> ${m.text}</li>`)}</ul></details>` : html`<p class="muted">${t('res.hybrid_none_missed')}</p>`}
+        <button type="button" class="btn small" onClick=${() => setRecall(null)}>${t('common.close')}</button></section>` : null}
       <section class="card">
         <div class="res-head"><h2>${t('res.findings')} <span class="muted">(${list.length}${list.length !== res.findings.length ? ` / ${res.findings.length}` : ''})</span></h2>
           ${q.ok + q.near + q.bad ? html`<span class="muted">${t('res.cites_total', { ok: q.ok, near: q.near, bad: q.bad })}</span>` : null}
           ${qstats.length ? html`<span class="muted small-text" title=${t('res.false_flags_hint')}>${qstats.map((m) => t('res.false_flags', { model: m.model, n: m.false_flags, total: m.flagged, pct: m.false_pct })).join(' · ')}</span>` : null}
           <span class="spacer"></span>
+          ${(task.params?.mode || 'scan') === 'scan' && !running && res.findings.length ? html`<button type="button" class="btn small" disabled=${recallBusy}
+            title=${t('res.hybrid_check_hint')} onClick=${checkHybrid}>${t('res.hybrid_check')}</button>` : null}
           ${['rag', 'hybrid', 'words'].includes(task.params?.mode) && !running ? html`<button type="button" class="btn small" onClick=${() => expandToFullScan(id)}
             title=${t('res.expand_full_hint')}>${t('res.expand_full')}</button>` : null}
           <${Segmented} value=${view} ariaLabel=${t('res.view')} onChange=${(v) => saveSetting('ui.results_view', v)}

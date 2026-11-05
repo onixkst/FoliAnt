@@ -1,4 +1,4 @@
-// Сквозная проверка в демо-режиме: «Сравнить две модели» → прогон A и B → метрики, согласие, итоги рядом → «Использовать как итог».
+// Сквозная проверка в демо-режиме: «Сравнить модели или настройки» → прогон A и B → метрики, согласие, итоги рядом → «Использовать как итог».
 // node tests/browser/e2e_compare.js "<url>" "<папка со скриншотами>"
 const { chromium } = require('playwright');
 const path = require('path');
@@ -22,7 +22,7 @@ let step = 'start';
     await page.fill('textarea#q', 'Питание узла напряжением supply voltage');
 
     step = 'включение сравнения';
-    await page.check('label:has-text("Сравнить две модели") input');
+    await page.check('label:has-text("Сравнить модели или настройки") input');
     await page.waitForSelector('text=Модель B');
     assert(await page.locator('button.btn.primary:has-text("Сравнить")').isDisabled(), 'без модели B сравнение заблокировано');
     await page.selectOption('.model-select >> nth=1', 'gemma3:12b');

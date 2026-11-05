@@ -294,14 +294,16 @@ mark.pdf-current { outline: 2px solid #e8590c; outline-offset: 1px; }
 .cmp-window { border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; background: var(--surface); }
 .cmp-window.cls-only_a { border-left: 4px solid var(--accent); } .cmp-window.cls-only_b { border-left: 4px solid #b565d9; }
 .cmp-window.cls-both { border-left: 4px solid var(--ok); } .cmp-window.cls-error { border-left: 4px solid var(--err); }
-.cmp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .cmp-cols h4 { margin: 0 0 4px; }
+.cmp-cols { display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); gap: 14px; } .cmp-cols h4 { margin: 0 0 4px; }
 .cap.cmp-cls-both { background: var(--ok-soft); color: var(--ok); } .cap.cmp-cls-only_a { background: var(--accent-soft); color: var(--accent); }
 .cap.cmp-cls-only_b { background: #efe0f7; color: #8a3fb0; } .cap.cmp-cls-error { background: var(--err-soft); color: var(--err); }
 .chip.active { border-color: var(--accent); color: var(--accent); } .chips input[type=radio] { margin: 0; }
 .side-badge { background: var(--accent-soft); color: var(--accent); font-weight: 600; } .cmp-sum { margin: 6px 0 0; }
 @media (max-width: 1300px) { .cmp-finals, .cmp-cols { grid-template-columns: 1fr; } }
+.overrides { gap: 10px; margin: 4px 0 8px; } .overrides .input.small { width: 8em; } .extra-side { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 4px; }
 
 /* --- история, экспорт, шаблоны, профили --- */
+.batch-status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .quote-ok-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
 .palette { width: min(560px, 92vw); } .palette-backdrop { align-items: start; padding-top: 14vh; } .palette-input { margin: 10px; font-size: 1.05em; }
 .palette-list { list-style: none; margin: 0; padding: 0 6px 8px; max-height: 50vh; overflow: auto; }

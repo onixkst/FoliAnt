@@ -297,7 +297,7 @@ def test_gen_licenses_collects_python_packages_and_vendor_files(tmp_path):
 
 def test_committed_third_party_licenses_cover_the_runtime_dependencies():
     text = (ROOT / "THIRD_PARTY_LICENSES.txt").read_text(encoding="utf-8")
-    for name in ("fastapi", "uvicorn", "httpx", "numpy", "psutil", "pypdfium2", "openpyxl", "snowballstemmer", "rapidfuzz", "pywebview", "pdfjs-dist"):
+    for name in ("fastapi", "uvicorn", "httpx", "numpy", "psutil", "pypdfium2", "openpyxl", "snowballstemmer", "rapidfuzz", "pywebview", "pystray", "pillow", "pdfjs-dist"):
         assert name.lower() in text.lower(), name
 
 

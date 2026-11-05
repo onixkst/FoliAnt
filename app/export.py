@@ -17,12 +17,12 @@ LABELS = {
            "question": "Вопрос", "mode": "Режим", "model": "Модель", "date": "Дата", "duration": "Длительность, с", "state": "Состояние", "answer": "Ответ",
            "doc": "Документ", "pages": "Страницы", "text": "Находка", "cites": "Цитаты ✔/◐/✖", "src": "Источник", "score": "Близость",
            "code": "Код", "level": "Уровень", "details": "Подробности", "key": "Параметр", "value": "Значение", "metric": "Метрика", "side": "Сторона",
-           "class": "Класс", "similarity": "Сходство", "runs": "Запуски", "kind": "Тип", "found": "Находок", "no_final": "(нет итогового ответа)", "final_a": "Итог A", "final_b": "Итог B"},
+           "class": "Класс", "similarity": "Сходство", "runs": "Запуски", "kind": "Тип", "found": "Находок", "no_final": "(нет итогового ответа)", "final": "Итог"},
     "en": {"summary": "Summary", "findings": "Findings", "warnings": "Warnings", "params": "Parameters", "metrics": "Metrics", "windows": "Windows",
            "question": "Question", "mode": "Mode", "model": "Model", "date": "Date", "duration": "Duration, s", "state": "State", "answer": "Answer",
            "doc": "Document", "pages": "Pages", "text": "Finding", "cites": "Quotes ✔/◐/✖", "src": "Source", "score": "Similarity",
            "code": "Code", "level": "Level", "details": "Details", "key": "Parameter", "value": "Value", "metric": "Metric", "side": "Side",
-           "class": "Class", "similarity": "Similarity", "runs": "Runs", "kind": "Type", "found": "Findings", "no_final": "(no final answer)", "final_a": "Final A", "final_b": "Final B"},
+           "class": "Class", "similarity": "Similarity", "runs": "Runs", "kind": "Type", "found": "Findings", "no_final": "(no final answer)", "final": "Final"},
 }
 _ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
@@ -105,16 +105,17 @@ def xlsx(db: Database, tid: str, path: Path, lang: str = "ru") -> Path:
     _sheet(ws, [L["key"], L["value"]], rows, [24, 110])
     if t["kind"] == CMP.KIND:
         rep = CMP.build_report(db, tid)
-        m = rep["metrics"]
+        m, labels = rep["metrics"], rep["labels"]
         ws2 = wb.create_sheet(L["metrics"])
         keys = ["windows", "found", "seconds", "sec_per_window", "tokens_per_s", "final_seconds", "verified_pct", "truncated", "errors"]
-        _sheet(ws2, [L["metric"], "A", "B"], [[k, m["A"][k], m["B"][k]] for k in keys] + [[L["model"], m["A"]["model"], m["B"]["model"]]], [24, 26, 26])
+        _sheet(ws2, [L["metric"], *labels], [[k, *(m[lb][k] for lb in labels)] for k in keys] + [[L["model"], *(m[lb]["model"] for lb in labels)]],
+               [24] + [26] * len(labels))
         ws3 = wb.create_sheet(L["windows"])
-        _sheet(ws3, [L["doc"], L["pages"], L["class"], L["similarity"], "A", "B"],
-               [[w["doc"], w["where"], w["cls"], w["similarity"], (w["A"] or {}).get("text", ""), (w["B"] or {}).get("text", "")] for w in rep["windows"]],
-               [22, 14, 12, 12, 70, 70])
-        ws4 = wb.create_sheet(f"{L['summary']} A-B")
-        _sheet(ws4, [L["side"], L["answer"]], [[L["final_a"], m["A"]["final_text"] or L["no_final"]], [L["final_b"], m["B"]["final_text"] or L["no_final"]]], [14, 110])
+        _sheet(ws3, [L["doc"], L["pages"], L["class"], L["similarity"], *labels],
+               [[w["doc"], w["where"], w["cls"], w["similarity"], *((w[lb] or {}).get("text", "") for lb in labels)] for w in rep["windows"]],
+               [22, 14, 12, 12] + [70] * len(labels))
+        ws4 = wb.create_sheet(f"{L['summary']} {'-'.join(labels)}")
+        _sheet(ws4, [L["side"], L["answer"]], [[f"{L['final']} {lb}", m[lb]["final_text"] or L["no_final"]] for lb in labels], [14, 110])
     else:
         ws2 = wb.create_sheet(L["findings"])
         rows = [[f["doc"], f["where"], f["text"], f"{f['q_ok']}/{f['q_near']}/{f['q_bad']}" if (f["q_ok"] + f["q_near"] + f["q_bad"]) else "",

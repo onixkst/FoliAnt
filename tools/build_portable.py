@@ -45,7 +45,7 @@ INCLUDE_TOOLS = ("verify_env.py", "docling_probe.py")
 SKIP_PARTS = {"__pycache__", ".pytest_cache", ".venv", "node_modules"}
 SKIP_SUFFIXES = {".pyc", ".pyo", ".db", ".db-wal", ".db-shm"}
 REQUIRED_PACKAGES = ("fastapi", "uvicorn", "httpx", "numpy", "psutil", "pypdfium2", "openpyxl", "snowballstemmer", "rapidfuzz", "starlette",
-                     "pydantic", "anyio", "h11")
+                     "pydantic", "anyio", "h11", "pywebview", "pystray", "pillow", "six")
 BINARY_PACKAGES = ("numpy", "pydantic-core", "pypdfium2", "psutil", "rapidfuzz", "pillow")     # у них колесо обязано быть win_amd64
 README_INSTALL = """\
 FoliAnt — комплект установки / setup package
