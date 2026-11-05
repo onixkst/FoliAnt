@@ -14,6 +14,13 @@ export async function loadScanResult(id) {
   return r;
 }
 
+// «Цитата верна» (ложное ✖): пометка сохраняется на сервере и сразу применяется к находке в открытом результате.
+export async function markQuoteOk(id, finding, ok) {
+  const r = await post(`/search/findings/${finding.id}/quote-ok`, { ok });
+  const cur = state.scan[id];
+  if (cur) setState({ scan: { ...state.scan, [id]: { ...cur, findings: cur.findings.map((x) => (x.id === finding.id ? { ...x, user_ok: Boolean(r.finding.user_ok) } : x)) } } });
+}
+
 // Находка пришла по SSE во время работы: добавляем, если результат уже загружен (дубликаты по id отбрасываем)
 export function appendFinding(id, item) {
   const cur = state.scan[id];

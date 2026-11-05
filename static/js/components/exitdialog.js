@@ -4,6 +4,7 @@ import { useStore, setState, state } from '../store.js';
 import { t, tn } from '../i18n.js';
 import { get, post, put } from '../api.js';
 import { Icon } from '../icons.js';
+import { pushCloser } from '../hotkeys.js';
 import { taskTitle } from '../events.js';
 
 export const nativeExit = () => Boolean(window.pywebview && window.pywebview.api && window.pywebview.api.exit);
@@ -40,9 +41,7 @@ export function ExitDialog() {
   useEffect(() => {
     if (!open) return undefined;
     get('/app/state').then(setInfo).catch(() => setInfo({ active_tasks: [], can_close_window: false }));
-    const onKey = (e) => { if (e.key === 'Escape') setState({ exitDialog: false }); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return pushCloser(() => setState({ exitDialog: false }));
   }, [open]);
   if (!open) return null;
   const tasks = (info?.active_tasks || []).map((x) => state.tasks[x.id] ? taskTitle(state.tasks[x.id]) : x.title);

@@ -76,6 +76,7 @@ def create_app(cfg: AppConfig) -> FastAPI:
         tasks.register(scan_engine.scan_kind(ollama, db, docling))
         tasks.register(scan_compare.compare_kind(ollama, db, docling))
         tasks.register(rag_indexer.index_kind(ollama, db))
+        docling.on_converted = lambda paths: rag_indexer.queue_after_convert(tasks, settings, paths)
         tasks.register(rag_tasks.rag_kind(ollama, db))
         tasks.register(rag_tasks.words_kind(db))
         TemplateStore(db).seed()

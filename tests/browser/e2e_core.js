@@ -17,6 +17,26 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.waitForSelector('.sidebar');
     assert(await page.getAttribute('html', 'lang') === 'ru', 'язык по умолчанию ru');
     assert((await page.locator('.demo-badge').innerText()).trim() === 'ДЕМО', 'виден значок ДЕМО');
+
+    // --- горячие клавиши: Ctrl+K открывает быстрый переход, Esc закрывает, назначение меняется в настройках ---
+    await page.keyboard.press('Control+K');
+    await page.waitForSelector('.palette');
+    await page.keyboard.type('Настр');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => location.hash === '#/settings');
+    assert(await page.locator('.palette').count() === 0, 'переход закрывает палитру');
+    await page.keyboard.press('Control+K');
+    await page.waitForSelector('.palette');
+    await page.keyboard.press('Escape');
+    assert(await page.locator('.palette').count() === 0, 'Esc закрывает палитру');
+    await page.locator('.kbd-btn >> nth=2').click();
+    await page.keyboard.press('Control+J');
+    await page.waitForFunction(async () => (await (await fetch('/api/settings')).json()).values['ui.hotkeys']['nav.palette'] === 'Ctrl+J');
+    await page.keyboard.press('Control+K');
+    assert(await page.locator('.palette').count() === 0, 'старая комбинация больше не работает');
+    await page.keyboard.press('Control+J');
+    await page.waitForSelector('.palette');
+    await page.keyboard.press('Escape');
     await page.evaluate(() => { location.hash = '#/lab'; });
 
     // --- фиктивная задача: старт, ETA, пауза, продолжение, отмена ---

@@ -6,9 +6,11 @@ import { Icon } from '../icons.js';
 import { Segmented, CopyButton, saveTextFile, Switch, HelpButton } from './common.js';
 import { WarningList } from './warnings.js';
 import { ViewerPanel } from './viewerpanel.js';
-import { loadScanResult, retryScan, expandToFullScan, REF_RE, sourceOf } from '../search-api.js';
+import { loadScanResult, retryScan, expandToFullScan, markQuoteOk, REF_RE, sourceOf } from '../search-api.js';
 import { saveSetting } from '../models-api.js';
+import { get } from '../api.js';
 import { ExportBar } from './exportbar.js';
+import { questionTerms } from '../viewer/textmatch.js';
 
 const ACTIVE = ['queued', 'running', 'paused', 'cancelling'];
 const MARK = { ok: '✔', near: '◐', bad: '✖' };
@@ -30,7 +32,7 @@ function CiteBadges({ f }) {
 }
 
 const pagesOf = (f) => f.where || '';
-const verified = (f) => !f.q_bad;
+const verified = (f) => !f.q_bad || Boolean(f.user_ok);
 
 // --- Итоговый ответ ------------------------------------------------------------------------------
 function FinalAnswer({ id, res, linked, open }) {
@@ -89,9 +91,11 @@ function Banner({ id, task, res }) {
 }
 
 // --- Находки --------------------------------------------------------------------------------------------
-function QuoteList({ f }) {
+function QuoteList({ f, onMark }) {
   if (!f.quotes || !f.quotes.length) return null;
-  return html`<ul class="quotes">${f.quotes.map((q) => html`<li class=${`quote ${q.status}`}><span class="qmark" title=${t(`res.cite.${q.status}`)}>${MARK[q.status]}</span> <span>${q.text}</span></li>`)}</ul>`;
+  return html`<ul class="quotes">${f.quotes.map((q) => html`<li class=${`quote ${q.status}`}><span class="qmark" title=${t(`res.cite.${q.status}`)}>${MARK[q.status]}</span> <span>${q.text}</span></li>`)}</ul>
+    ${f.q_bad && onMark ? html`<div class="quote-ok-row">${f.user_ok ? html`<span class="muted small-text">${t('res.quote_ok_marked')}</span>` : null}
+      <button type="button" class="btn small linklike" title=${t('res.quote_ok_hint')} onClick=${() => onMark(f, !f.user_ok)}>${f.user_ok ? t('res.quote_ok_undo') : t('res.quote_ok')}</button></div>` : null}`;
 }
 
 function openArgs(res, f, hl) {
@@ -99,7 +103,7 @@ function openArgs(res, f, hl) {
   return { md: f.md_path, name: f.doc, page: f.page_lo || undefined, pageHi: f.page_hi || undefined, highlights: !hl ? [] : (f.terms && f.terms.length ? f.terms : f.quotes.filter((q) => q.status !== 'bad').map((q) => q.text)), src };
 }
 
-function FindingCard({ f, res, linked, open }) {
+function FindingCard({ f, res, linked, open, onMark }) {
   const [full, setFull] = useState(false);
   const long = f.text.length > 700;
   const where = pagesOf(f);
@@ -111,13 +115,13 @@ function FindingCard({ f, res, linked, open }) {
     </header>
     <div class=${`finding-text${long && !full ? ' clamp' : ''}`}>${f.text}</div>
     ${long ? html`<button type="button" class="btn small linklike" onClick=${() => setFull(!full)}>${full ? t('res.collapse') : t('res.expand')}</button>` : null}
-    <${QuoteList} f=${f} />
+    <${QuoteList} f=${f} onMark=${onMark} />
   </article>`;
 }
 
-function Feed({ list, res, linked, open }) {
+function Feed({ list, res, linked, open, onMark }) {
   if (!list.length) return html`<p class="muted pad">${t('res.empty_filtered')}</p>`;
-  return html`<div class="feed">${list.map((f) => html`<${FindingCard} f=${f} res=${res} linked=${linked} open=${open} key=${f.id} />`)}</div>`;
+  return html`<div class="feed">${list.map((f) => html`<${FindingCard} f=${f} res=${res} linked=${linked} open=${open} onMark=${onMark} key=${f.id} />`)}</div>`;
 }
 
 const COLS = [['doc', 'res.col.doc'], ['page', 'res.col.pages'], ['text', 'res.col.finding'], ['cites', 'res.col.cites'], ['model', 'res.col.model']];
@@ -166,6 +170,9 @@ export function ScanResults({ id }) {
   const [target, setTarget] = useState(null);
   const finishedKey = task ? `${task.state}:${task.finished || ''}` : '';
   useEffect(() => { loadScanResult(id).catch(() => {}); }, [id, finishedKey]);
+  const [qstats, setQstats] = useState([]);
+  const marked = res ? res.findings.filter((f) => f.user_ok).length : 0;
+  useEffect(() => { get('/search/quote-stats').then((r) => setQstats(r.models.filter((m) => m.false_flags > 0))).catch(() => {}); }, [id, marked]);
   useEffect(() => { setTarget(null); }, [id]);
   const list = useMemo(() => {
     if (!res) return [];
@@ -176,8 +183,9 @@ export function ScanResults({ id }) {
   if (!task || !res) return null;
   const linked = view === 'linked';
   const docs = [...new Set(res.findings.map((f) => f.doc))];
-  const open = (a) => setTarget({ md: a.md, name: a.name, page: a.page, pageHi: a.pageHi, highlights: a.highlights, key: Date.now() });
+  const open = (a) => setTarget({ md: a.md, name: a.name, page: a.page, pageHi: a.pageHi, highlights: a.highlights, terms: questionTerms(task.params?.question || '', t('viewer.stopwords').split(',')), key: Date.now() });
   const running = ACTIVE.includes(task.state);
+  const mark = (f, ok) => markQuoteOk(id, f, ok).catch((e) => toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }));
   const q = res.findings.reduce((a, f) => ({ ok: a.ok + f.q_ok, near: a.near + f.q_near, bad: a.bad + f.q_bad }), { ok: 0, near: 0, bad: 0 });
   return html`<div class=${`results${target ? ' with-viewer' : ''}`}>
     <div class="results-main">
@@ -189,6 +197,7 @@ export function ScanResults({ id }) {
       <section class="card">
         <div class="res-head"><h2>${t('res.findings')} <span class="muted">(${list.length}${list.length !== res.findings.length ? ` / ${res.findings.length}` : ''})</span></h2>
           ${q.ok + q.near + q.bad ? html`<span class="muted">${t('res.cites_total', { ok: q.ok, near: q.near, bad: q.bad })}</span>` : null}
+          ${qstats.length ? html`<span class="muted small-text" title=${t('res.false_flags_hint')}>${qstats.map((m) => t('res.false_flags', { model: m.model, n: m.false_flags, total: m.flagged, pct: m.false_pct })).join(' · ')}</span>` : null}
           <span class="spacer"></span>
           ${['rag', 'hybrid', 'words'].includes(task.params?.mode) && !running ? html`<button type="button" class="btn small" onClick=${() => expandToFullScan(id)}
             title=${t('res.expand_full_hint')}>${t('res.expand_full')}</button>` : null}
@@ -203,7 +212,7 @@ export function ScanResults({ id }) {
         </div>
         ${res.findings.length === 0 ? html`<p class="muted pad">${running ? t('res.waiting') : t('res.nothing')}</p>`
           : view === 'table' ? html`<${Table} list=${list} res=${res} open=${open} />`
-            : html`<${Feed} list=${list} res=${res} linked=${linked} open=${open} />`}
+            : html`<${Feed} list=${list} res=${res} linked=${linked} open=${open} onMark=${mark} />`}
       </section>
     </div>
     ${target ? html`<${ViewerPanel} key=${target.key} target=${target} onClose=${() => setTarget(null)} />` : null}

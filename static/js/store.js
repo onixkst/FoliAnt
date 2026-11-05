@@ -23,6 +23,7 @@ export const state = {
   exitDialog: false,       // открыт диалог выхода
   exited: null,            // null | 'quit' | 'background' — экран после выхода
   exitClosed: false,       // окно закрыто программой
+  hotkeyCapture: null,     // действие, для которого записывается новая комбинация клавиш
   route: { page: 'search', arg: null },
 };
 

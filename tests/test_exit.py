@@ -375,14 +375,14 @@ def test_js_api_exposes_only_intended_methods_and_never_walks_the_window(api_env
     api._webview = Tripwire()
     exposed = pywebview_exposed_functions(api)
     assert touched == []
-    assert set(exposed) == {"ping", "pick_files", "pick_folder", "exit"}, exposed
+    assert set(exposed) == {"ping", "pick_files", "pick_folder", "exit", "set_progress"}, exposed
     assert exposed["exit"] == ["action"] and exposed["pick_files"] == ["exts", "multiple"]
 
 
 def test_desktop_api_has_no_public_non_method_attributes():
     api = desktop.DesktopApi()
     public = [n for n in dir(api) if not n.startswith("_")]
-    assert sorted(public) == ["exit", "pick_files", "pick_folder", "ping"]
+    assert sorted(public) == ["exit", "pick_files", "pick_folder", "ping", "set_progress"]
 
 
 # ------------------------------- надёжное завершение (python.exe не должен оставаться в памяти) -------------------------

@@ -44,6 +44,7 @@ sys.path.insert(0, str(ROOT))
 
 from app import APP_NAME, __version__, exitguard, instance, launcher, platform_win  # noqa: E402
 from app.config import APP_USER_MODEL_ID, AppConfig, python_matches_target, target_python_version  # noqa: E402
+from app.tray import TrayIcon, spawn_window  # noqa: E402
 from app.window import WindowControl  # noqa: E402
 
 HARD_EXIT_S = 25.0          # столько секунд даётся на остановку после запроса выхода, затем процесс завершается принудительно
@@ -190,6 +191,17 @@ def main(argv: list[str] | None = None) -> int:
                    pid=os.getpid())
     log.info("%s %s: сервер на порту %s (demo=%s)", APP_NAME, __version__, server.port, cfg.demo)
     control: WindowControl = server.app.state.window
+    tray: TrayIcon | None = None
+
+    def show_tray() -> None:
+        """В фоновом режиме окна нет, поэтому без значка в трее незаметно, что программа ещё работает."""
+        nonlocal tray
+        if tray is not None or not server.app.state.svc.settings.get("app.tray"):
+            return
+        tray = TrayIcon(APP_NAME, cfg.icon_path, lang=str(server.app.state.svc.settings.get("ui.language")),
+                        on_open=lambda: spawn_window(ROOT), on_quit=server.request_exit)
+        if not tray.start():
+            tray = None
     try:
         if args.no_window:
             print(server.url, flush=True)
@@ -210,7 +222,8 @@ def main(argv: list[str] | None = None) -> int:
                 elif action == "background":
                     control.background = True
                     cfg.idle_exit_s = 0
-                    log.info("окно закрыто, программа работает в фоне (вернуть окно: Start.bat; выйти: Start.bat --quit)")
+                    show_tray()
+                    log.info("окно закрыто, программа работает в фоне (вернуть окно: значок в трее или Start.bat; выйти: Start.bat --quit)")
                 else:
                     cfg.idle_exit_s = launcher.idle_policy(mode, cfg)
             else:
@@ -219,6 +232,8 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         log.info("остановка по Ctrl+C")
     finally:
+        if tray is not None:
+            tray.stop()
         start_exit_watchdog()
         try:                                       # читаем до остановки сервера: потом база закрыта
             keep = not server.app.state.svc.settings.get("ollama.stop_on_exit")

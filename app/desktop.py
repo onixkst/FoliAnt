@@ -40,6 +40,8 @@ class DesktopApi:
         self._window: Any = None
         self._icon = icon
         self._title = title
+        self._taskbar: Any = None
+        self._taskbar_backend: Any = None            # подставляется в тестах
         self._webview: Any = None
         self._control = control or WindowControl()
         self._on_quit = on_quit or (lambda: None)
@@ -79,6 +81,20 @@ class DesktopApi:
     def pick_folder(self) -> str | None:
         res = self._window.create_file_dialog(self._dialog_type("FOLDER"))
         return str(res[0]) if res else None
+
+    # --- прогресс на панели задач ------------------------------------------------
+    def set_progress(self, state: str, percent: float = 0.0) -> bool:
+        """JS: `set_progress('normal', 42)` — полоса на значке в панели задач; `'none'` убирает её."""
+        if not platform_win.is_windows() and self._taskbar_backend is None:
+            return False
+        if self._taskbar is None:
+            self._taskbar = platform_win.TaskbarProgress(backend_factory=self._taskbar_backend)
+        try:
+            native = getattr(self._window, "native", None)
+            hwnd = int(native.Handle.ToInt64()) if native is not None else 0
+        except Exception:  # noqa: BLE001
+            hwnd = 0
+        return self._taskbar.update(hwnd or platform_win.find_window(self._title or ""), state, float(percent))
 
     # --- выход ----------------------------------------------------------------
     def exit(self, action: str) -> bool:

@@ -295,3 +295,71 @@ def test_set_app_user_model_id():
     shell = Shell()
     assert pw.set_app_user_model_id("FoliAnt.App", shell32=shell) is True and shell.app_id == "FoliAnt.App"
     assert pw.set_app_user_model_id("x", shell32=object()) is False
+
+
+def test_open_in_system_uses_startfile_on_windows_and_xdg_open_elsewhere(monkeypatch, tmp_path):
+    f = tmp_path / "a.pdf"
+    started, popen_calls = [], []
+    monkeypatch.setattr(pw, "is_windows", lambda: True)
+    assert pw.open_in_system(f, startfile=started.append) is True and started == [str(f)]
+    monkeypatch.setattr(pw, "is_windows", lambda: False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert pw.open_in_system(f, popen=lambda cmd, **kw: popen_calls.append(cmd)) is True and popen_calls == [["xdg-open", str(f)]]
+
+    def boom(cmd, **kw):
+        raise OSError("no xdg-open")
+    assert pw.open_in_system(f, popen=boom) is False
+
+
+# --------------------------- прогресс на панели задач ---------------------------
+class FakeTaskbar:
+    def __init__(self):
+        self.calls = []
+
+    def set_state(self, hwnd, flag):
+        self.calls.append(("state", hwnd, flag))
+
+    def set_value(self, hwnd, done, total):
+        self.calls.append(("value", hwnd, done, total))
+
+
+def test_taskbar_progress_translates_states_and_percentages():
+    fake = FakeTaskbar()
+    tp = pw.TaskbarProgress(backend_factory=lambda: fake, threaded=False)
+    assert tp.update(7, "normal", 42.3) and fake.calls == [("state", 7, 2), ("value", 7, 423, 1000)]
+    fake.calls.clear()
+    tp.update(7, "paused", 150)
+    assert fake.calls == [("state", 7, 8), ("value", 7, 1000, 1000)]
+    fake.calls.clear()
+    tp.update(7, "none")
+    assert fake.calls == [("state", 7, 0)]                         # у «none» значения нет
+    assert tp.update(0, "normal", 1) is False and tp.update(7, "bogus", 1) is False
+
+
+def test_taskbar_progress_turns_itself_off_after_an_error():
+    class Broken:
+        def set_state(self, hwnd, flag):
+            raise OSError("no COM")
+    tp = pw.TaskbarProgress(backend_factory=Broken, threaded=False)
+    assert tp.update(7, "normal", 5) is False and tp.update(7, "normal", 6) is False
+
+
+def test_taskbar_progress_worker_thread_applies_the_latest_state():
+    import time
+    fake = FakeTaskbar()
+    tp = pw.TaskbarProgress(backend_factory=lambda: fake)
+    tp.update(7, "normal", 10)
+    tp.update(7, "normal", 20)
+    for _ in range(100):
+        if ("value", 7, 200, 1000) in fake.calls:
+            break
+        time.sleep(0.02)
+    tp.close()
+    assert ("value", 7, 200, 1000) in fake.calls
+
+
+def test_find_window_by_title():
+    class U:
+        def FindWindowW(self, cls, title):
+            return 99 if title == "FoliAnt" else 0
+    assert pw.find_window("FoliAnt", user32=U()) == 99 and pw.find_window("x", user32=U()) == 0 and pw.find_window("") == 0

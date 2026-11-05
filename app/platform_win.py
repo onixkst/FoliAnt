@@ -7,10 +7,12 @@
 from __future__ import annotations
 
 import os
+import queue
 import shutil
 import stat
 import subprocess
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path, PureWindowsPath
 
@@ -312,6 +314,22 @@ def webview2_version() -> str | None:
     return None
 
 
+# --- Открытие файлов -----------------------------------------------------------
+
+def open_in_system(path: Path, *, startfile: Callable[[str], None] | None = None,
+                   popen: Callable[..., object] = subprocess.Popen) -> bool:
+    """Открыть файл программой по умолчанию (Windows — `os.startfile`, macOS — `open`, прочие — `xdg-open`)."""
+    try:
+        if is_windows():
+            (startfile or os.startfile)(str(path))  # type: ignore[attr-defined]
+        else:
+            popen(["open" if sys.platform == "darwin" else "xdg-open", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                  start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
 # --- Значок приложения ---------------------------------------------------------
 
 def set_app_user_model_id(app_id: str, *, shell32: object | None = None) -> bool:
@@ -325,6 +343,24 @@ def set_app_user_model_id(app_id: str, *, shell32: object | None = None) -> bool
         return shell32.SetCurrentProcessExplicitAppUserModelID(app_id) == 0  # type: ignore[attr-defined]
     except (OSError, AttributeError):
         return False
+
+
+def find_window(title: str, *, user32: object | None = None) -> int:
+    """Дескриптор окна верхнего уровня по точному заголовку (0 — не найдено или не Windows)."""
+    if not title:
+        return 0
+    if user32 is None:
+        if not is_windows():
+            return 0
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        user32.FindWindowW.restype = wintypes.HWND
+        user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    try:
+        return int(user32.FindWindowW(None, title) or 0)  # type: ignore[attr-defined]
+    except (OSError, AttributeError):
+        return 0
 
 
 def set_window_icon(icon_path: Path, *, hwnd: int | None = None, title: str | None = None, user32: object | None = None) -> bool:
@@ -353,3 +389,92 @@ def set_window_icon(icon_path: Path, *, hwnd: int | None = None, title: str | No
         return done
     except (OSError, AttributeError):
         return False
+
+
+# --- Прогресс на кнопке панели задач (ITaskbarList3) -----------------------------
+
+TBPF = {"none": 0, "indeterminate": 1, "normal": 2, "error": 4, "paused": 8}
+_CLSID_TASKBAR_LIST = "{56FDF344-FD6D-11D0-958A-006097C9A090}"
+_IID_TASKBAR_LIST3 = "{EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF}"
+
+
+class _ComTaskbar:
+    """Вызовы ITaskbarList3 через ctypes (таблица виртуальных методов): HrInit=3, SetProgressValue=9, SetProgressState=10."""
+
+    def __init__(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("Data1", ctypes.c_ulong), ("Data2", ctypes.c_ushort), ("Data3", ctypes.c_ushort), ("Data4", ctypes.c_ubyte * 8)]
+
+        ole32 = ctypes.OleDLL("ole32")
+        ole32.CoInitialize(None)
+        clsid, iid = GUID(), GUID()
+        ole32.CLSIDFromString(_CLSID_TASKBAR_LIST, ctypes.byref(clsid))
+        ole32.CLSIDFromString(_IID_TASKBAR_LIST3, ctypes.byref(iid))
+        ptr = ctypes.c_void_p()
+        ole32.CoCreateInstance(ctypes.byref(clsid), None, 1, ctypes.byref(iid), ctypes.byref(ptr))   # 1 = CLSCTX_INPROC_SERVER
+        vtbl = ctypes.cast(ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+        self._ptr = ptr
+        ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p)(vtbl[3])(ptr)
+        self._set_value = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, wintypes.HWND, ctypes.c_ulonglong, ctypes.c_ulonglong)(vtbl[9])
+        self._set_state = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, wintypes.HWND, ctypes.c_int)(vtbl[10])
+
+    def set_state(self, hwnd: int, flag: int) -> None:
+        self._set_state(self._ptr, hwnd, flag)
+
+    def set_value(self, hwnd: int, done: int, total: int) -> None:
+        self._set_value(self._ptr, hwnd, done, total)
+
+
+class TaskbarProgress:
+    """Прогресс активной задачи на значке программы в панели задач Windows. Все вызовы идут из одного потока:
+    COM-объект создаётся и используется там, где он был создан. Любая ошибка отключает прогресс, окно от этого не страдает."""
+
+    def __init__(self, *, backend_factory: Callable[[], object] | None = None, threaded: bool = True) -> None:
+        self._factory = backend_factory or _ComTaskbar
+        self._threaded = threaded
+        self._queue: queue.Queue | None = None
+        self._backend: object | None = None
+        self._failed = False
+
+    def update(self, hwnd: int, state: str, percent: float = 0.0) -> bool:
+        """state: none | indeterminate | normal | paused | error; percent — 0..100 (для normal/paused/error)."""
+        if self._failed or not hwnd or state not in TBPF:
+            return False
+        if not self._threaded:
+            self._apply(hwnd, state, percent)
+            return not self._failed
+        if self._queue is None:
+            self._queue = queue.Queue()
+            threading.Thread(target=self._loop, name="taskbar-progress", daemon=True).start()
+        self._queue.put((hwnd, state, percent))
+        return True
+
+    def _loop(self) -> None:
+        assert self._queue is not None
+        while True:
+            item = self._queue.get()
+            if item is None or self._failed:
+                return
+            while not self._queue.empty():            # до окна доходит только последнее состояние
+                nxt = self._queue.get()
+                if nxt is None:
+                    return
+                item = nxt
+            self._apply(*item)
+
+    def _apply(self, hwnd: int, state: str, percent: float) -> None:
+        try:
+            if self._backend is None:
+                self._backend = self._factory()
+            self._backend.set_state(hwnd, TBPF[state])  # type: ignore[attr-defined]
+            if state in ("normal", "paused", "error"):
+                self._backend.set_value(hwnd, int(max(0.0, min(100.0, percent)) * 10), 1000)  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001 — нет COM или явная ошибка: прогресс больше не трогаем
+            self._failed = True
+
+    def close(self) -> None:
+        if self._queue is not None:
+            self._queue.put(None)

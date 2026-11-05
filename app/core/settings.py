@@ -14,6 +14,7 @@ from ..ollama import params as P
 from ..rag import options as RO
 from ..scan import compare_options as CMP
 from ..scan import options as SO
+from . import hotkeys as HK
 from .db import Database, dumps, loads
 from .events import EventBus
 
@@ -66,7 +67,10 @@ DEFINITIONS: tuple[SettingDef, ...] = (
     SettingDef("ui.task_detail", "enum", "animated", "ui", options=("minimal", "animated", "detailed")),
     SettingDef("ui.results_view", "enum", "linked", "ui", options=("feed", "table", "linked")),
     SettingDef("ui.sidebar_collapsed", "bool", False, "ui"),
+    SettingDef("ui.pdf_dark", "enum", "auto", "ui", options=("auto", "off", "on")),
+    SettingDef("ui.hotkeys", "json", dict(HK.DEFAULTS), "ui", hidden=True, validator=HK.validate),
     SettingDef("app.close_action", "enum", "ask", "window", options=("ask", "quit", "background")),
+    SettingDef("app.tray", "bool", True, "window"),
     SettingDef("tasks.eta_window", "int", 10, "tasks", min=3, max=100, help="eta_window"),
     SettingDef("notify.system", "bool", False, "notify"),
     SettingDef("notify.sound", "bool", False, "notify"),
@@ -93,6 +97,7 @@ DEFINITIONS: tuple[SettingDef, ...] = (
     SettingDef("docling.artifacts_path", "str", "", "paths"),
     SettingDef("docling.output_dir", "str", "", "paths"),
     SettingDef("docling.offline", "bool", True, "paths"),
+    SettingDef("docling.auto_index", "bool", False, "tasks"),
     SettingDef("docling.keep_warm_min", "int", 2, "paths", min=0, max=240),
     SettingDef("quality.min_chars", "int", 30, "tasks", min=0, max=1000),
     SettingDef("quality.median_ratio", "float", 0.2, "tasks", min=0.0, max=1.0),

@@ -399,3 +399,19 @@ def test_interrupted_conversion_continues_from_last_portion(dc):
     assert len(quality_pages(text)) == 6 and not part.exists()
     steps = dc.get(f"/api/tasks/{tid}/steps").json()["steps"]
     assert sum(s["weight"] for s in steps) == 6 and len(steps) == 3                        # каждая порция сделана ровно один раз
+
+
+def test_auto_index_is_queued_after_conversion_only_when_enabled(dc):
+    run(dc)
+    kinds = [t["kind"] for t in dc.get("/api/tasks").json()["tasks"]]
+    assert "index.build" not in kinds                                              # по умолчанию выключено
+    dc.put("/api/settings", json={"values": {"docling.auto_index": True}})
+    opts = {"skip_existing": False}
+    v = run(dc, opts=opts)
+    assert v["state"] == "done"
+    idx = [t for t in dc.get("/api/tasks").json()["tasks"] if t["kind"] == "index.build"]
+    assert len(idx) == 1
+    task = wait_task(dc, idx[0]["id"])
+    assert task["state"] == "done"
+    assert sorted(Path(p).name for p in task["params"]["targets"]) == ["en_guide.md", "ru_manual.md", "sub__mixed.md"]
+    assert task["params"]["embed"] is False                                         # эмбеддинг-модель не выбрана — только ключевой индекс

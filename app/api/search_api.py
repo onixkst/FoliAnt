@@ -10,6 +10,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from .. import platform_win
 from ..core.settings import SettingError
 from ..core.tasks import ACTIVE_STATES, TaskError
 from ..docling import docs as docs_mod
@@ -427,6 +428,26 @@ def _known_md(s, md: str) -> bool:
     return any(_norm(r["md_path"]) == target for r in s.db.query("SELECT md_path FROM docs UNION SELECT md_path FROM scan_docs"))
 
 
+class QuoteOkBody(BaseModel):
+    ok: bool = True
+
+
+@router.post("/search/findings/{finding_id}/quote-ok")
+async def finding_quote_ok(request: Request, finding_id: int, body: QuoteOkBody):
+    """Отметка «цитата верна» у находки с ✖ (или её снятие): нужна для статистики ложных срабатываний проверки цитат."""
+    s = svc(request)
+    f = await asyncio.to_thread(ScanStore(s.db).set_user_ok, finding_id, body.ok)
+    if f is None:
+        raise err(404, "finding_not_found", str(finding_id))
+    return {"finding": f}
+
+
+@router.get("/search/quote-stats")
+async def quote_stats(request: Request):
+    """Статистика по моделям: доля ✖, которые пользователь счёл ложными (подсказка для порога `citations_threshold`)."""
+    return {"models": await asyncio.to_thread(ScanStore(svc(request).db).quote_stats)}
+
+
 @router.get("/viewer/source")
 async def viewer_source(request: Request, md: str):
     s = svc(request)
@@ -444,6 +465,19 @@ async def viewer_pdf(request: Request, doc_id: int):
     if not sp or not sp.lower().endswith(".pdf") or not os.path.isfile(sp):
         raise err(404, "source_missing", sp or "")
     return FileResponse(sp, media_type="application/pdf", filename=Path(sp).name, content_disposition_type="inline")
+
+
+@router.post("/viewer/open/{doc_id}")
+async def viewer_open_source(request: Request, doc_id: int):
+    """Открыть исходный файл документа программой по умолчанию. Только файлы, записанные в `docs` (произвольные пути не принимаются)."""
+    s = svc(request)
+    d = docs_mod.DocStore(s.db).get(doc_id)
+    sp = d.get("src_path") if d else None
+    if not sp or not os.path.isfile(sp):
+        raise err(404, "source_missing", sp or "")
+    if not await asyncio.to_thread(platform_win.open_in_system, Path(sp)):
+        raise err(500, "open_failed", sp)
+    return {"ok": True, "path": sp}
 
 
 @router.get("/viewer/md")

@@ -3,6 +3,7 @@ import { html, useState, useEffect, useRef } from '../lib.js';
 import { useStore, setState, state } from '../store.js';
 import { t, tn } from '../i18n.js';
 import { Icon } from '../icons.js';
+import { pushCloser } from '../hotkeys.js';
 import { get, post, del } from '../api.js';
 import { formatBytes, formatDateTime } from '../format.js';
 
@@ -43,6 +44,7 @@ function PickerDialog({ opts, resolve }) {
   const seq = useRef(0);       // номер последнего запроса листинга: запоздавший ответ не должен затирать более новый переход
 
   const close = (result) => { setState({ picker: null }); resolve(result); };
+  useEffect(() => pushCloser(() => close(null)), []);
 
   const load = async (p) => {
     const my = ++seq.current;
@@ -86,7 +88,6 @@ function PickerDialog({ opts, resolve }) {
     else if (selected.length) confirm(selected);
   };
   const onKey = (e) => {
-    if (e.key === 'Escape') close(null);
     if (e.key === 'Tab' && dialog.current) {   // простая ловушка фокуса
       const f = [...dialog.current.querySelectorAll('button, input, [tabindex="0"]')].filter((x) => !x.disabled);
       if (!f.length) return;

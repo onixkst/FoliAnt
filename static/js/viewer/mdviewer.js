@@ -3,14 +3,24 @@ import { html, useEffect, useState } from '../lib.js';
 import { t } from '../i18n.js';
 import { get } from '../api.js';
 import { Icon } from '../icons.js';
-import { findRanges, segments } from './textmatch.js';
+import { findRanges, mergeRanges, termRanges, subtractRanges } from './textmatch.js';
 
-function Marked({ text, queries }) {
-  const ranges = queries.flatMap((q) => findRanges(text, q));
-  return html`<pre class="md-text">${segments(text, ranges).map((s) => (s.hit ? html`<mark class="pdf-hit">${s.text}</mark>` : s.text))}</pre>`;
+function Marked({ text, queries, terms }) {
+  const hit = mergeRanges(queries.flatMap((q) => findRanges(text, q)));
+  const marks = [...hit.map(([a, b]) => [a, b, 'pdf-hit']), ...subtractRanges(termRanges(text, terms), hit).map(([a, b]) => [a, b, 'pdf-term'])]
+    .sort((x, y) => x[0] - y[0]);
+  const out = [];
+  let pos = 0;
+  for (const [a, b, cls] of marks) {
+    if (a > pos) out.push(text.slice(pos, a));
+    out.push(html`<mark class=${cls}>${text.slice(a, b)}</mark>`);
+    pos = b;
+  }
+  out.push(text.slice(pos));
+  return html`<pre class="md-text">${out}</pre>`;
 }
 
-export function MdViewer({ md, page, highlights = [] }) {
+export function MdViewer({ md, page, highlights = [], terms = [] }) {
   const [num, setNum] = useState(page || 1);
   const [data, setData] = useState(null);
   useEffect(() => { if (page) setNum(page); }, [page, md]);
@@ -34,7 +44,7 @@ export function MdViewer({ md, page, highlights = [] }) {
     </div>
     <div class="pdf-scroll">
       ${data.paginated && !data.pages.length ? html`<div class="pdf-msg muted">${t('viewer.md_page_empty')}</div>` : null}
-      ${data.paginated ? data.pages.map((p) => html`<${Marked} text=${p.text} queries=${highlights} />`) : html`<${Marked} text=${data.text} queries=${highlights} />`}
+      ${data.paginated ? data.pages.map((p) => html`<${Marked} text=${p.text} queries=${highlights} terms=${terms} />`) : html`<${Marked} text=${data.text} queries=${highlights} terms=${terms} />`}
       ${data.truncated ? html`<p class="muted small-text">${t('viewer.md_truncated')}</p>` : null}
     </div>
   </div>`;

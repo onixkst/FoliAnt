@@ -247,8 +247,12 @@ textarea.question { width: 100%; font-family: var(--font); resize: vertical; min
 .textLayer .markedContent { display: contents; }
 .textLayer ::selection { background: rgba(0, 90, 220, .3); }
 mark.pdf-hit { background: rgba(255, 214, 0, .55); color: transparent; border-radius: 2px; padding: 0; }
+mark.pdf-term { background: rgba(80, 170, 255, .38); color: transparent; border-radius: 2px; padding: 0; }
+mark.pdf-current { outline: 2px solid #e8590c; outline-offset: 1px; }
+.pdf-dark .pdf-canvas { filter: invert(1) hue-rotate(180deg); } .pdf-dark .pdf-page-wrap { background: #111; }
+.pdf-viewer:focus { outline: none; }
 .md-viewer .pdf-scroll { background: var(--surface); } .md-text { margin: 0 0 14px; white-space: pre-wrap; word-break: break-word; font: .92em/1.5 var(--mono); }
-.md-text mark.pdf-hit { color: inherit; }
+.md-text mark.pdf-hit, .md-text mark.pdf-term { color: inherit; }
 
 .final-head { display: flex; gap: 8px; align-items: center; } .final-head h2 { margin: 0; }
 .final-text { white-space: pre-wrap; word-break: break-word; margin-top: 8px; line-height: 1.55; }
@@ -298,6 +302,16 @@ mark.pdf-hit { background: rgba(255, 214, 0, .55); color: transparent; border-ra
 @media (max-width: 1300px) { .cmp-finals, .cmp-cols { grid-template-columns: 1fr; } }
 
 /* --- история, экспорт, шаблоны, профили --- */
+.quote-ok-row { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.palette { width: min(560px, 92vw); } .palette-backdrop { align-items: start; padding-top: 14vh; } .palette-input { margin: 10px; font-size: 1.05em; }
+.palette-list { list-style: none; margin: 0; padding: 0 6px 8px; max-height: 50vh; overflow: auto; }
+.palette-item { font: inherit; width: 100%; display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+.palette-item.active { background: var(--accent-soft); color: var(--accent); }
+.kbd-btn { min-width: 9em; font-family: var(--mono); } .kbd-btn.capturing { border-color: var(--accent); color: var(--accent); }
+.rundiff { width: min(1100px, 96vw); } .rundiff-body { padding: 12px 16px; overflow: auto; display: grid; gap: 10px; }
+.rundiff-heads, .rundiff-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .rundiff-counts { margin: 0; font-weight: 600; }
+.rd-text { white-space: pre-wrap; max-width: 34em; vertical-align: top; } .badge.rd-both { background: var(--accent-soft); color: var(--accent); }
+.badge.rd-only_a, .badge.rd-only_b { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
 .menu-wrap { position: relative; } .menu { position: absolute; z-index: 20; top: 100%; left: 0; min-width: 220px; margin-top: 4px; display: grid; background: var(--surface);
   border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; }
 .menu button { font: inherit; text-align: left; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; } .menu button:hover { background: var(--surface-2); }

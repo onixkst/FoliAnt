@@ -8,6 +8,7 @@ import { formatDuration, formatDateTime } from '../format.js';
 import { PageHeader, HelpButton } from '../components/common.js';
 import { StateBadge } from '../components/taskcard.js';
 import { taskTitle } from '../events.js';
+import { RunDiff } from '../components/rundiff.js';
 
 const STATES = ['', 'queued', 'running', 'paused', 'done', 'failed', 'canceled', 'interrupted'];
 const KINDS = ['', 'search', 'docling', 'index.build'];
@@ -59,6 +60,7 @@ export function HistoryPage() {
   const [more, setMore] = useState(true);
   const [sel, setSel] = useState(new Set());
   const [menu, setMenu] = useState(false);
+  const [diff, setDiff] = useState(null);
 
   const loadMore = async (reset) => {
     const offset = reset ? 0 : Object.keys(state.tasks).length;
@@ -111,6 +113,14 @@ export function HistoryPage() {
   };
   const toggle = (id) => { const n = new Set(sel); if (n.has(id)) n.delete(id); else n.add(id); setSel(n); };
   const finals = rows.filter((x) => FINAL.includes(x.state));
+  const comparable = (id) => { const x = tasks[id]; return x && x.kind.startsWith('search.') && x.kind !== 'search.compare'; };
+  const picked = [...sel];
+  const exportRuns = async (all) => {
+    try {
+      const r = await post('/history/export', all ? { all: true } : { ids: picked });
+      toast('success', 'history.exported', { name: r.name, n: r.runs });
+    } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+  };
 
   return html`<${PageHeader} title=${t('nav.history')}><${HelpButton} id="history" /></${PageHeader}>
     <div class="card">
@@ -131,6 +141,9 @@ export function HistoryPage() {
             <button type="button" role="menuitem" onClick=${() => remove({ older_than_days: 30 }, 'history.confirm_older', { n: 30 })}>${t('history.clear_older', { n: 30 })}</button>
             <button type="button" role="menuitem" onClick=${() => remove({ all: true, state: 'failed' }, 'history.confirm_failed')}>${t('history.clear_failed')}</button>
             <button type="button" role="menuitem" class="danger-text" onClick=${() => remove({ all: true }, 'history.confirm_all')}>${t('history.clear_all')}</button></div>` : null}</div>
+        <button type="button" class="btn small" disabled=${picked.length !== 2 || !picked.every(comparable)} title=${t('history.compare_hint')}
+          onClick=${() => setDiff(picked)}>${t('history.compare')}</button>
+        <button type="button" class="btn small" onClick=${() => exportRuns(!sel.size)}><${Icon} name="download" size=${14} /> ${sel.size ? t('history.export_selected', { n: sel.size }) : t('history.export_all')}</button>
         <span class="muted small-text">${t('history.clear_note')}</span>
       </div>
       ${rows.length === 0 ? html`<p class="muted pad">${t('history.empty')}</p>` : html`
@@ -150,6 +163,7 @@ export function HistoryPage() {
             ${x.state === 'interrupted' && x.resumable ? html`<button type="button" class="btn small primary" onClick=${() => act(x.id, 'continue')}>${t('task.continue')}</button>` : null}
             ${FINAL.includes(x.state) ? html`<button type="button" class="btn small" title=${t('history.repeat_hint')} onClick=${() => reopen(x)}>${t('task.retry')}</button>` : null}
           </td></tr>`)}</tbody></table></div>`}
+      ${diff ? html`<${RunDiff} a=${diff[0]} b=${diff[1]} onClose=${() => setDiff(null)} />` : null}
       ${more ? html`<div class="pad"><button type="button" class="btn" onClick=${() => loadMore(false)}>${t('history.load_more')}</button></div>` : null}
     </div>`;
 }

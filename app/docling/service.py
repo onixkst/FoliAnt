@@ -28,6 +28,7 @@ class DoclingService:
         self.capabilities: dict[str, Any] | None = None
         self.last_check: dict[str, Any] | None = None
         self.ollama: Any = None
+        self.on_converted: Any = None                # вызывается со списком готовых .md после успешной конвертации
         self._python_cache: tuple[str, float, tuple[str | None, str]] | None = None
         self._caps_file = data_dir / "docling_caps.json"
         self._load_caps()

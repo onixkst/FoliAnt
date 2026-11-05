@@ -16,6 +16,9 @@ import { LabPage } from './pages/lab.js';
 import { TaskPage } from './pages/taskpage.js';
 import { ProfileSuggestion } from './components/profiles.js';
 import { ExitDialog, ExitScreen, installExitRequestListener } from './components/exitdialog.js';
+import { Palette } from './components/palette.js';
+import { TaskbarProgress } from './components/taskbar.js';
+import { installHotkeys } from './hotkeys.js';
 
 const PAGES = { search: SearchPage, docling: DoclingPage, models: ModelsPage, history: HistoryPage,
   settings: SettingsPage, lab: LabPage };
@@ -53,7 +56,7 @@ function App() {
       <${ProfileSuggestion} />
       ${route.page === 'task' ? html`<${TaskPage} id=${route.arg} />` : html`<${Page} />`}
     </main>
-    <${HelpPanel} /><${PickerHost} /><${ExitDialog} /><${Toasts} /><${ExitScreen} />
+    <${HelpPanel} /><${PickerHost} /><${ExitDialog} /><${Palette} /><${TaskbarProgress} /><${Toasts} /><${ExitScreen} />
   </div>`;
 }
 
@@ -65,6 +68,7 @@ async function boot() {
   media.addEventListener('change', applyUi);
   window.addEventListener('hashchange', parseRoute);
   installExitRequestListener();
+  installHotkeys();
   parseRoute();
   connectEvents(handleEvent, (ok) => setState({ connected: ok }));
   // при закрытии окна сообщаем серверу (он сам решит, завершаться ли)

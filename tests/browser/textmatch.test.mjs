@@ -1,6 +1,6 @@
 // Проверка чистой логики подсветки: node tests/browser/textmatch.test.mjs
 import assert from 'node:assert/strict';
-import { findRanges, normalizeMap, buildPageText, splitByItems, segments, mergeRanges } from '../../static/js/viewer/textmatch.js';
+import { findRanges, normalizeMap, buildPageText, splitByItems, segments, mergeRanges, questionTerms, termRanges, subtractRanges } from '../../static/js/viewer/textmatch.js';
 
 const text = 'Раздел 2.\nПитание узла осуществляется от источника напряжением 5 В;\nпотребляемый ток не превышает\n120 мА.\n'
   + 'Для REG\\_0x1F значение по умол-\nчанию равно **0xFF**. Режим «Ёлка» включается кнопкой.';
@@ -42,3 +42,9 @@ assert.equal(splitByItems(findRanges(page, 'Ток 120'), items, offsets)[0].ite
 assert.deepEqual(segments('abcdef', [[1, 3], [2, 4]]), [{ text: 'a', hit: false }, { text: 'bcd', hit: true }, { text: 'ef', hit: false }]);
 assert.deepEqual(mergeRanges([[5, 7], [0, 2], [2, 3]]), [[0, 3], [5, 7]]);
 console.log('TEXTMATCH OK');
+
+// слова вопроса: основы без служебных слов, подсветка с начала слова
+assert.deepEqual(questionTerms('Какие параметры питания и напряжением 5 В?', ['какие']), ['парамет', 'питан', 'напряжени']);
+const tt = 'Напряжение питания 5 В; напряжением, перенапряжение';
+assert.deepEqual(termRanges(tt, ['напряжени']).map(([a, b]) => tt.slice(a, b)), ['Напряжение', 'напряжением']);
+assert.deepEqual(subtractRanges([[0, 5], [10, 12]], [[3, 6]]), [[10, 12]]);

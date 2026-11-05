@@ -11,3 +11,6 @@ snowballstemmer==3.1.1
 rapidfuzz==3.14.6
 # Окно приложения (только Windows; без него работает запасной режим Edge/Chrome --app)
 pywebview>=5.0; sys_platform == "win32"
+# Значок в трее при работе в фоне (необязателен: без них программа просто работает без значка)
+pystray>=0.19; sys_platform == "win32"
+pillow>=10; sys_platform == "win32"

@@ -275,3 +275,27 @@ def test_app_config_points_to_the_packaged_icon(tmp_path):
     cfg = AppConfig(data_dir=tmp_path)
     assert cfg.icon_path.is_file() and cfg.icon_path.read_bytes()[:4] == b"\x00\x00\x01\x00"      # заголовок ICO
     assert (cfg.static_dir / "img" / "logo.svg").is_file() and (cfg.static_dir / "img" / "icon.png").is_file()
+
+
+def test_desktop_api_set_progress_uses_the_window_handle():
+    class Backend:
+        calls: list = []
+
+        def set_state(self, hwnd, flag):
+            self.calls.append((hwnd, flag))
+
+        def set_value(self, hwnd, done, total):
+            self.calls.append((hwnd, done, total))
+
+    class Native:
+        class Handle:
+            @staticmethod
+            def ToInt64():
+                return 1234
+    api = desktop.DesktopApi(title="FoliAnt")
+    assert api.set_progress("normal", 50) is False or platform_win.is_windows()           # не Windows и нет подмены — ничего не делаем
+    api = desktop.DesktopApi(title="FoliAnt")
+    api._taskbar_backend = Backend
+    api._taskbar = platform_win.TaskbarProgress(backend_factory=Backend, threaded=False)
+    api._window = types.SimpleNamespace(native=Native)
+    assert api.set_progress("normal", 50) is True and Backend.calls == [(1234, 2), (1234, 500, 1000)]

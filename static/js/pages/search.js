@@ -257,6 +257,11 @@ export function SearchPage() {
   const setMode = (m) => saveSetting('search.mode', m);
   if (!so || !params || !rag || !cmpOpts) return html`<${PageHeader} title=${t('nav.search')} />`;
   const canStart = plan && !plan.blocked && !starting;
+  useEffect(() => {                                     // горячая клавиша «Искать» (назначается в настройках)
+    const h = () => { if (canStart && draft.question.trim()) start(); };
+    window.addEventListener('foliant-search-run', h);
+    return () => window.removeEventListener('foliant-search-run', h);
+  });
   const reasons = plan && plan.blocked ? (plan.reasons || []).filter((r) => r !== 'warnings') : [];
   const needsLlm = mode === 'scan' || mode === 'hybrid' || (mode === 'rag' && !rag.no_llm);
   const quick = plan && plan.files ? t('search.quick_sum', { files: plan.files, windows: plan.windows }) : '';
@@ -264,8 +269,7 @@ export function SearchPage() {
     <section class="card">
       <label for="q" class="label">${t('search.question')}</label>
       <textarea id="q" class="input question" rows="3" placeholder=${t(mode === 'words' ? 'search.question_ph_words' : 'search.question_ph')} value=${draft.question}
-        onInput=${(e) => setDraft({ question: e.target.value })}
-        onKeyDown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canStart) start(); }}></textarea>
+        onInput=${(e) => setDraft({ question: e.target.value })}></textarea>
       <div class="row">
         <span class="muted">${t('search.mode')}</span> <${HelpButton} id="search_mode" />
         <${Segmented} value=${mode} ariaLabel=${t('search.mode')} onChange=${setMode}

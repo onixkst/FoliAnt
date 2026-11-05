@@ -2,6 +2,7 @@ import { html, useEffect } from '../lib.js';
 import { useStore, setState, state } from '../store.js';
 import { t, helpEntry } from '../i18n.js';
 import { Icon } from '../icons.js';
+import { pushCloser } from '../hotkeys.js';
 import { loadGpu } from '../models-api.js';
 
 const SECTIONS = ['what', 'more', 'less', 'recommend', 'when'];
@@ -22,9 +23,7 @@ export function HelpPanel() {
   useEffect(() => {
     if (!id) return undefined;
     if (!state.gpu) loadGpu();
-    const onKey = (e) => { if (e.key === 'Escape') setState({ help: null }); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return pushCloser(() => setState({ help: null }));
   }, [id]);
   if (!id) return null;
   const entry = helpEntry(id);

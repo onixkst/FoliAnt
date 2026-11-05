@@ -361,3 +361,37 @@ def test_diagnostics_lists_library_versions(sc):
     import re
     for lib in ("numpy", "openpyxl", "snowballstemmer", "psutil"):
         assert re.search(rf"^{lib}: \d", text, re.M), lib
+
+
+# ---------------------------------- экспорт всей истории и сравнение запусков --------------------------------
+def test_history_export_collects_selected_and_all_finished_runs_into_one_workbook(sc):
+    from openpyxl import load_workbook
+    t1, _ = run(sc)
+    t2, _ = run(sc, scan={"window_size": 2500})
+    r = sc.post("/api/history/export", json={"ids": [t1, t2]}).json()
+    wb = load_workbook(r["path"])
+    assert r["runs"] == 2 and wb.sheetnames == ["Запуски", "Находки"]
+    runs = list(wb["Запуски"].iter_rows(values_only=True))
+    assert len(runs) == 3 and runs[1][3] == QUESTION and runs[1][8] and {row[0] for row in wb["Находки"].iter_rows(min_row=2, values_only=True)} == {1, 2}
+    assert sc.post("/api/history/export", json={"all": True}).json()["runs"] == 2
+    assert sc.post("/api/history/export", json={"ids": []}).status_code == 422
+
+
+def test_history_compare_matches_findings_of_two_runs_and_reports_differences(sc):
+    t1, _ = run(sc)
+    t2, _ = run(sc, scan={"window_size": 1500, "overlap": 200})
+    same = sc.get("/api/history/compare", params={"a": t1, "b": t2}).json()
+    assert same["counts"]["only_a"] == 0 and same["counts"]["only_b"] == 0 and same["counts"]["both"] == same["a"]["found"] > 0
+    assert same["avg_similarity"] == 1.0 and same["a"]["model"] == "qwen3:8b" and same["a"]["question"] == QUESTION
+    t3, _ = run(sc, scan={"window_size": 1500, "overlap": 200, "glob": "alpha.md"})
+    diff = sc.get("/api/history/compare", params={"a": t1, "b": t3}).json()
+    assert diff["counts"]["only_a"] > 0 and diff["counts"]["only_b"] == 0 and {r["doc"] for r in diff["rows"] if r["cls"] == "only_a"} != {"alpha.md"}
+    assert sc.get("/api/history/compare", params={"a": t1, "b": "нет"}).status_code == 404
+
+
+def test_history_compare_rejects_comparison_runs(sc):
+    t1, _ = run(sc)
+    r = sc.post("/api/search/compare", json=cbody(sc))
+    cid = r.json()["task"]["id"]
+    wait_task(sc, cid)
+    assert sc.get("/api/history/compare", params={"a": t1, "b": cid}).status_code == 422

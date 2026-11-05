@@ -22,20 +22,21 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from app.config import target_python_version  # noqa: E402
 # Зависимости, которые pip на не-Windows сам не подтянет (цепочка pywebview + colorama для click)
-WIN_EXTRAS = ["pywebview", "pythonnet", "clr_loader", "cffi", "pycparser", "bottle", "typing_extensions", "colorama"]
+WIN_ONLY = ("pywebview", "pystray", "pillow")      # зависят от платформы: скачиваются отдельно, с --no-deps
+WIN_EXTRAS = ["pywebview", "pythonnet", "clr_loader", "cffi", "pycparser", "bottle", "typing_extensions", "colorama", "pystray", "six", "pillow"]
 # Чисто питоновские пакеты без колеса: собираются в колесо на машине сборки (`pip wheel`), компилятор не нужен
 PURE_SDIST_OK = ["proxy_tools"]
 
 
 def read_requirements(path: Path) -> list[str]:
-    """Требования без комментариев и маркеров окружения; pywebview уходит в WIN_EXTRAS."""
+    """Требования без комментариев и маркеров окружения; платформенные пакеты (WIN_ONLY) уходят в WIN_EXTRAS."""
     out = []
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.split("#", 1)[0].strip()
         if not line or line.startswith("-"):
             continue
         spec = line.split(";", 1)[0].strip()
-        if re.match(r"pywebview\b", spec):
+        if re.match(rf"({'|'.join(WIN_ONLY)})\b", spec, re.I):
             continue
         out.append(spec)
     return out
