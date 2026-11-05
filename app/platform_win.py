@@ -2,7 +2,7 @@
 
 Все функции проверяют платформу через `is_windows()`, поэтому в тестах её
 можно подменить (monkeypatch) и проверить Windows-ветки на Linux. Реальное
-поведение на Windows проверяется на ПК по VERIFY_ON_PC.md.
+поведение на Windows проверяется на ПК (docs/CHECKLIST.md, tools/verify_env.py).
 """
 from __future__ import annotations
 

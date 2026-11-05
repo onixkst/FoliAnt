@@ -332,7 +332,7 @@
     "less": "Smaller portion: more frequent progress and a precise pause, but more overhead.",
     "recommend": "10 by default; 0 — the whole document.",
     "when": "If Docling complains about portions or you need maximum speed on small files.",
-    "todo_verify": "Page numbering with portions is verified on your Docling version (VERIFY_ON_PC)."
+    "todo_verify": "Page numbering with portions is verified on your Docling version."
   },
   "skip_existing": {
     "title": "Skip finished files",

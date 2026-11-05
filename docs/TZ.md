@@ -68,6 +68,7 @@ foliant/
   static/                        # фронтенд; vendor/ (pdf.js, Preact); img/ (логотип и значок)
   i18n/ru.json, en.json, help.ru.json, help.en.json
   reference/convert_folder.py, reference/scan_all.py
+  docs/                          # TZ.md, ARCHITECTURE.md, CHECKLIST.md, IDEAS.md
   data/                          # app.db, logs/, profiles/, exports/ (создаётся при запуске)
   tools/build_portable.py        # сборка комплекта установки
   tools/installer/               # Install.bat и install.py комплекта

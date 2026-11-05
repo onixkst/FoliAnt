@@ -39,8 +39,8 @@ PACKAGE_NAME = "FoliAnt-setup"
 INSTALLER_DIR = Path(__file__).resolve().parent / "installer"
 INSTALLER_FILES = ("Install.bat", "install.py")
 # Что входит в программу (остальное — тесты, отчёты, данные, окружения — нет)
-INCLUDE_DIRS = ("app", "static", "i18n", "workers")
-INCLUDE_FILES = ("start.py", "Start.bat", "requirements.txt", "PYTHON_VERSION", "README.md", "TZ.md", "THIRD_PARTY_LICENSES.txt", "VERIFY_ON_PC.md")
+INCLUDE_DIRS = ("app", "static", "i18n", "workers", "docs")
+INCLUDE_FILES = ("start.py", "Start.bat", "requirements.txt", "PYTHON_VERSION", "README.md", "THIRD_PARTY_LICENSES.txt")
 INCLUDE_TOOLS = ("verify_env.py", "docling_probe.py")
 SKIP_PARTS = {"__pycache__", ".pytest_cache", ".venv", "node_modules"}
 SKIP_SUFFIXES = {".pyc", ".pyo", ".db", ".db-wal", ".db-shm"}

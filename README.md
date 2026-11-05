@@ -2,11 +2,11 @@
 
 **RU.** Локальная офлайн-программа для Windows: конвертирует документы в Markdown через Docling и ищет по ним локальной моделью Ollama
 (полный скан, RAG, гибрид, точные слова). Работает без интернета и без прав администратора; содержимое документов не покидает ПК.
-Полное ТЗ — `TZ.md`; архитектурные решения — `DECISIONS.md`; приёмка — `ACCEPTANCE.md`; проверка на ПК — `VERIFY_ON_PC.md`.
+Полное ТЗ — `docs/TZ.md`; устройство программы — `docs/ARCHITECTURE.md`; приёмка на ПК — `docs/CHECKLIST.md`; идеи — `docs/IDEAS.md`.
 
 **EN.** A local, offline Windows app: converts documents to Markdown with Docling and searches them with a local Ollama model
 (full scan, RAG, hybrid, exact words). No internet and no administrator rights needed; document contents never leave the PC.
-Spec: `TZ.md`; decisions: `DECISIONS.md`; acceptance: `ACCEPTANCE.md`; on-PC checks: `VERIFY_ON_PC.md`.
+Spec: `docs/TZ.md`; architecture: `docs/ARCHITECTURE.md`; on-PC acceptance: `docs/CHECKLIST.md`; ideas: `docs/IDEAS.md`.
 
 Версия / version: **1.0.0**. Python **3.12.10** (версия задаётся файлом `PYTHON_VERSION`, см. ниже).
 
@@ -93,7 +93,7 @@ python tools/check_wheels.py                      # есть ли Windows-кол
 ```
 Каталоги: `app/` — сервер (`core/` задачи, ETA, БД, настройки; `api/` HTTP; `scan/` скан и сравнение; `rag/` индекс и поиск; `ollama/`; `docling/`), `static/` —
 фронтенд без сборки (`vendor/` — Preact+htm и pdf.js с лицензиями), `i18n/` — словари RU/EN и справка, `workers/` — воркер Docling, `tools/` — сборка комплекта (`installer/` — скрипт развёртки), заглушки и утилиты,
-`tests/` — тесты и данные, `reference/` — исходные скрипты `convert_folder.py` и `scan_all.py`, `reports/` — отчёты по этапам M0–M7.
+`tests/` — тесты и данные, `reference/` — исходные скрипты `convert_folder.py` и `scan_all.py`, `docs/` — ТЗ, архитектура, чек-лист приёмки, идеи.
 
 ---
 
