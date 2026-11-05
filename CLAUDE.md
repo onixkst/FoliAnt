@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-FoliAnt — локальная офлайн-программа для Windows: конвертирует документы в Markdown через Docling и ищет по ним локальной моделью Ollama (полный скан, RAG, гибрид, точные слова). Код, комментарии, документация и тексты интерфейса — на русском; идентификаторы — на английском. Требования — `docs/TZ.md`, устройство — `docs/ARCHITECTURE.md`. Репозиторий на GitHub называется `doclens` (старое имя), программа — FoliAnt (`APP_NAME` в `app/__init__.py`).
+FoliAnt — локальная офлайн-программа для Windows: конвертирует документы в Markdown через Docling и ищет по ним локальной моделью Ollama (полный скан, RAG, гибрид, точные слова). Код, комментарии, документация и тексты интерфейса — на русском; идентификаторы — на английском. Требования — `docs/TZ.md`, устройство — `docs/ARCHITECTURE.md`. Название программы задаёт `APP_NAME` в `app/__init__.py`.
 
 ## Команды
 
