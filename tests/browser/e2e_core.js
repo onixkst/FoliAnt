@@ -97,7 +97,9 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.press('.path-input', 'Enter');
     await page.waitForSelector('.crumbs');
     await page.click('.modal-foot button.primary');
-    await page.waitForSelector('.picked li code');
+    // от прошлого выбора на странице уже есть .picked li, поэтому ждём закрытия окна и списка из одной папки
+    await page.waitForSelector('.picker', { state: 'detached' });
+    await page.waitForFunction(() => document.querySelectorAll('.picked li').length === 1);
 
     // --- перетаскивание: режим браузера/Edge (путей нет) и имитация pywebview (Python присылает пути) ---
     const dropFile = async () => {

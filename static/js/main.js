@@ -16,7 +16,7 @@ import { LabPage } from './pages/lab.js';
 import { MemoryPage } from './pages/memory.js';
 import { DEFAULT_PAGE } from './nav.js';
 import { TaskPage } from './pages/taskpage.js';
-import { ProfileSuggestion } from './components/profiles.js';
+import { ProfileSuggestion } from './components/profiles/suggestion.js';
 import { ExitDialog, ExitScreen, installExitRequestListener } from './components/exitdialog.js';
 import { Palette } from './components/palette.js';
 import { TaskbarProgress } from './components/taskbar.js';
