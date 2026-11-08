@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Установка FoliAnt из комплекта: спрашивает папку, копирует программу, создаёт venv и ставит колёса без интернета.
+"""Установка программы из комплекта: спрашивает папку, копирует программу, создаёт venv и ставит колёса без интернета.
 
 Запускается из `Install.bat` интерпретатором нужной версии Python (см. PYTHON_VERSION). Права администратора не нужны.
 
   python install.py                         # спросит папку установки
-  python install.py --target D:\\FoliAnt     # без вопроса о папке
+  python install.py --target D:\\Programs\\App     # без вопроса о папке
   python install.py --yes --no-shortcuts    # без вопросов вообще (папка по умолчанию, без ярлыков)
 """
 from __future__ import annotations
@@ -21,7 +21,8 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parent
 CODE_DIRS = ("app", "static", "i18n", "workers", "tools", "LICENSES")    # заменяются при обновлении; data и .venv не трогаются
 SMOKE_MODULES = ("fastapi", "uvicorn", "httpx", "numpy", "psutil", "pypdfium2", "openpyxl", "snowballstemmer", "rapidfuzz", "app.main")
-SHORTCUT_NAME = "FoliAnt"
+DEFAULT_APP_NAME = "App"      # запасное имя, если в manifest.json его нет
+_tag = ""                      # «Название@Версия» для префикса сообщений; заполняется после чтения manifest.json
 
 
 class InstallError(RuntimeError):
@@ -29,7 +30,12 @@ class InstallError(RuntimeError):
 
 
 def say(message: str) -> None:
-    print(message, flush=True)
+    print(f"{_tag}: {message}" if _tag else message, flush=True)
+
+
+def app_name(manifest: dict) -> str:
+    """Название программы из manifest.json (поле app_name; в старых комплектах — имя комплекта без «-setup»)."""
+    return manifest.get("app_name") or str(manifest.get("name", "")).removesuffix("-setup") or DEFAULT_APP_NAME
 
 
 def load_manifest(package: Path = PACKAGE) -> dict:
@@ -39,9 +45,9 @@ def load_manifest(package: Path = PACKAGE) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def default_target() -> Path:
+def default_target(name: str = DEFAULT_APP_NAME) -> Path:
     base = os.environ.get("LOCALAPPDATA")
-    return Path(base) / "FoliAnt" if base else Path.home() / "FoliAnt"
+    return Path(base) / name if base else Path.home() / name
 
 
 def ask(question: str, default: str, input_fn: Callable[[str], str]) -> str:
@@ -69,10 +75,10 @@ def is_previous_install(target: Path) -> bool:
     return (target / "start.py").is_file() and (target / "app").is_dir()
 
 
-def choose_target(args: argparse.Namespace, input_fn: Callable[[str], str], package: Path = PACKAGE) -> Path:
-    default = str(default_target())
+def choose_target(args: argparse.Namespace, input_fn: Callable[[str], str], package: Path = PACKAGE, name: str = DEFAULT_APP_NAME) -> Path:
+    default = str(default_target(name))
     while True:
-        raw = args.target or (default if args.yes else ask("Куда установить FoliAnt?", default, input_fn))
+        raw = args.target or (default if args.yes else ask(f"Куда установить {name}?", default, input_fn))
         target = Path(raw).expanduser()
         problem = check_target(target, package)
         if problem is None and target.is_dir() and any(target.iterdir()) and not is_previous_install(target) and not args.yes:
@@ -142,17 +148,18 @@ def shortcut_script(name: str, exe: Path, args: str, workdir: Path, icon: Path) 
     )
 
 
-def create_shortcuts(target: Path, py_dir: Path, runner: Callable = subprocess.run) -> bool:
+def create_shortcuts(target: Path, py_dir: Path, runner: Callable = subprocess.run, name: str = DEFAULT_APP_NAME) -> bool:
     if sys.platform != "win32":
         return False
     pythonw = py_dir / "pythonw.exe"
-    script = shortcut_script(SHORTCUT_NAME, pythonw, "-X utf8 start.py", target, target / "static" / "img" / "icon.ico")
+    script = shortcut_script(name, pythonw, "-X utf8 start.py", target, target / "static" / "img" / "icon.ico")
     result = runner(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script])
     return result.returncode == 0
 
 
 def main(argv: list[str] | None = None, input_fn: Callable[[str], str] = input, runner: Callable = subprocess.run,
          package: Path = PACKAGE) -> int:
+    global _tag
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--target", help="папка установки (без вопроса)")
     ap.add_argument("--yes", action="store_true", help="не задавать вопросов: папка по умолчанию, ярлыки создаются, если не указано --no-shortcuts")
@@ -164,10 +171,12 @@ def main(argv: list[str] | None = None, input_fn: Callable[[str], str] = input, 
         want = tuple(int(x) for x in manifest["python"].split(".")[:2])
         if tuple(sys.version_info[:2]) != want and not args.allow_other_python:
             raise InstallError(f"нужен Python {want[0]}.{want[1]}, а запущен {sys.version.split()[0]}; запустите Install.bat")
-        say(f"FoliAnt {manifest['version']} — установка (Python {manifest['python']}, офлайн)")
-        target = choose_target(args, input_fn, package)
+        name = app_name(manifest)
+        _tag = f"{name}@{manifest['version']}"
+        say(f"установка (Python {manifest['python']}, офлайн)")
+        target = choose_target(args, input_fn, package, name)
         shortcuts = not args.no_shortcuts and sys.platform == "win32" and (
-            args.yes or confirm("Создать ярлыки FoliAnt в меню «Пуск» и на рабочем столе?", True, input_fn))
+            args.yes or confirm(f"Создать ярлыки {name} в меню «Пуск» и на рабочем столе?", True, input_fn))
 
         say("1/4  Копирую программу…")
         files = copy_program(package / "program", target)
@@ -179,14 +188,14 @@ def main(argv: list[str] | None = None, input_fn: Callable[[str], str] = input, 
         say("4/4  Проверяю, что программа запускается…")
         smoke_test(py, target, runner)
         if shortcuts:
-            say("Ярлыки: " + ("созданы" if create_shortcuts(target, py.parent, runner) else "не удалось создать (запускайте Start.bat)"))
+            say("Ярлыки: " + ("созданы" if create_shortcuts(target, py.parent, runner, name) else "не удалось создать (запускайте Start.bat)"))
     except InstallError as exc:
         say(f"ОШИБКА: {exc}")
         return 1
     except KeyboardInterrupt:
         say("Установка прервана.")
         return 130
-    say(f"\nГотово: {target}\nЗапуск: Start.bat в этой папке или ярлык FoliAnt. Данные программы хранятся в {target / 'data'}.")
+    say(f"\nГотово: {target}\nЗапуск: Start.bat в этой папке или ярлык {name}. Данные программы хранятся в {target / 'data'}.")
     return 0
 
 

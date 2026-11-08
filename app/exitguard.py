@@ -14,7 +14,9 @@ import os
 import threading
 from collections.abc import Callable
 
-log = logging.getLogger("foliant.exit")
+from . import get_logger
+
+log = get_logger("exit")
 _armed: threading.Timer | None = None
 _lock = threading.Lock()
 

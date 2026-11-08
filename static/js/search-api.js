@@ -1,5 +1,5 @@
 // Данные и действия раздела «Поиск» (полный скан, RAG, гибрид, сравнение).
-import { state, setState, toast } from './store.js';
+import { state, setState, toast, reportError } from './store.js';
 import { get, post, put } from './api.js';
 
 export async function loadSearchOptions() {
@@ -65,14 +65,14 @@ export async function retryScan(id, kind, shrink) {
     const r = await post(`/search/${id}/retry`, { kind, shrink: shrink || 0.5 });
     location.hash = `#/task/${r.task.id}`;
     return r.task;
-  } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); return null; }
+  } catch (e) { reportError(e); return null; }
 }
 
 export async function expandToFullScan(id) {
   try {
     const r = await post(`/search/${id}/expand`);
     location.hash = `#/task/${r.task.id}`;
-  } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+  } catch (e) { reportError(e); }
 }
 
 // Ссылка вида [файл, стр. 5] или [файл, стр. 5-7] в тексте ответа
@@ -82,4 +82,14 @@ export const REF_RE = new RegExp(`\\[([^\\[\\]\\n]{1,200}?),\\s*${PG}\\.\\s*(\\d
 export function sourceOf(result, name) {
   if (!result) return null;
   return result.docs.find((d) => d.name === name) || result.docs.find((d) => name && (d.name.toLowerCase() === name.toLowerCase())) || null;
+}
+
+// Настройки, от которых зависит запуск анализа, одним объектом; `ready` — все JSON-настройки уже загружены.
+export function searchSettings(settings) {
+  const cfg = {
+    targets: settings['search.targets'] || [], so: settings['scan.options'], rag: settings['rag.options'], params: settings['model.params'],
+    mode: settings['search.mode'] || 'scan', llm: settings['models.llm'], llmFinal: settings['models.llm_final'], embed: settings['models.embed'],
+    llmB: settings['models.llm_b'], cmpOpts: settings['compare.options'],
+  };
+  return { ...cfg, ready: Boolean(cfg.so && cfg.params && cfg.rag && cfg.cmpOpts) };
 }

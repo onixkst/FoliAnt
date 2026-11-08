@@ -8,11 +8,11 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import __version__
+from . import APP_SLUG, __version__
 from .core.db import Database, dumps, loads
 from .core.settings import BY_KEY, SettingError, SettingsStore, coerce
 
-FORMAT = "foliant-profile"
+FORMAT = f"{APP_SLUG}-profile"
 VERSION = 1
 # Пути и прочее, что привязано к конкретному ПК: исключается чекбоксом «Не переносить пути»
 PATH_KEYS = frozenset({"ollama.exe", "docling.python", "docling.artifacts_path", "docling.output_dir", "docling.worker",

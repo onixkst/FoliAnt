@@ -2,16 +2,17 @@
 from __future__ import annotations
 
 import asyncio
-import logging
+import html
 import mimetypes
 import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import APP_NAME, __version__
+from . import APP_NAME, __version__, get_logger
 from .api import app_api, docling_api, fs_api, history_api, index_api, library_api, ollama_api, search_api, settings_api, system, tasks_api
 from .config import AppConfig
 from .core.db import Database
@@ -43,11 +44,11 @@ async def _step(name: str, coro, timeout: float) -> None:
     try:
         await asyncio.wait_for(coro, timeout)
     except asyncio.TimeoutError:
-        logging.getLogger("foliant.exit").error("остановка «%s» не уложилась в %.0f с — пропускаем", name, timeout)
+        get_logger("exit").error("остановка «%s» не уложилась в %.0f с — пропускаем", name, timeout)
     except Exception:  # noqa: BLE001
-        logging.getLogger("foliant.exit").exception("остановка «%s» завершилась ошибкой", name)
+        get_logger("exit").exception("остановка «%s» завершилась ошибкой", name)
     else:
-        logging.getLogger("foliant.exit").info("остановка «%s»: %.1f с", name, time.monotonic() - t0)
+        get_logger("exit").info("остановка «%s»: %.1f с", name, time.monotonic() - t0)
 
 
 def create_app(cfg: AppConfig) -> FastAPI:
@@ -111,6 +112,13 @@ def create_app(cfg: AppConfig) -> FastAPI:
     app.include_router(index_api.router, prefix="/api")
     app.include_router(history_api.router, prefix="/api")
     app.include_router(library_api.router, prefix="/api")
+    @app.get("/", include_in_schema=False)
+    @app.get("/index.html", include_in_schema=False)
+    async def index() -> HTMLResponse:
+        """Главная страница: название программы подставляется в заголовок из `app/__init__.py`."""
+        text = (cfg.static_dir / "index.html").read_text(encoding="utf-8")
+        return HTMLResponse(text.replace("{{APP_NAME}}", html.escape(APP_NAME)))
+
     app.mount("/", StaticFiles(directory=cfg.static_dir, html=True), name="static")
     app.add_middleware(SecurityMiddleware, token=cfg.token)
     return app

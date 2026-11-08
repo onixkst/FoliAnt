@@ -5,6 +5,19 @@ import { Icon } from '../icons.js';
 import { pushCloser } from '../hotkeys.js';
 import { loadGpu } from '../models-api.js';
 
+// Закрыватель по Esc регистрируется сразу при открытии, а не после отрисовки: Esc, нажатый тотчас после появления панели, должен её закрыть.
+let unregisterCloser = null;
+
+export function openHelp(id) {
+  if (!unregisterCloser) unregisterCloser = pushCloser(closeHelp);
+  setState({ help: id });
+}
+
+export function closeHelp() {
+  if (unregisterCloser) { unregisterCloser(); unregisterCloser = null; }
+  setState({ help: null });
+}
+
 const SECTIONS = ['what', 'more', 'less', 'recommend', 'when'];
 
 // Рекомендация под обнаруженную видеокарту: до 10 ГБ — вариант для 8 ГБ, иначе для 12 ГБ и больше
@@ -23,7 +36,7 @@ export function HelpPanel() {
   useEffect(() => {
     if (!id) return undefined;
     if (!state.gpu) loadGpu();
-    return pushCloser(() => setState({ help: null }));
+    return undefined;
   }, [id]);
   if (!id) return null;
   const entry = helpEntry(id);
@@ -31,7 +44,7 @@ export function HelpPanel() {
   return html`<aside class="help-panel" role="complementary" aria-label=${t('help.title')}>
     <div class="help-head"><h2>${entry ? entry.title : id}</h2>
       <button type="button" class="icon-btn" autofocus aria-label=${t('common.close')}
-              onClick=${() => setState({ help: null })}><${Icon} name="x" /></button></div>
+              onClick=${closeHelp}><${Icon} name="x" /></button></div>
     ${entry ? SECTIONS.filter((k) => entry[k] && entry[k] !== '—').map((k) => html`
       <section><h3>${t(`help.section.${k}`)}</h3><p>${entry[k]}</p>
         ${k === 'recommend' && advice ? html`<p class="gpu-advice"><span class="muted">${advice.line}</span>${advice.text ? html`<br />${advice.text}` : null}</p>` : null}

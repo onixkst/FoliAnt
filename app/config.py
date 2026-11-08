@@ -5,6 +5,8 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import APP_NAME, APP_SLUG
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -36,9 +38,9 @@ SSE_QUEUE_SIZE = 2000           # очередь событий на одног�
 SSE_PING_S = 15.0               # keep-alive комментарий в SSE
 DEFAULT_IDLE_EXIT_S = 45.0      # автозавершение без клиентов (режим «браузер по умолчанию»)
 
-APP_USER_MODEL_ID = "FoliAnt.App"   # идентификатор приложения на панели задач Windows
-COOKIE_NAME = "foliant_session"
-TOKEN_HEADER = "x-foliant-token"
+APP_USER_MODEL_ID = "".join(APP_NAME.split()) + ".App"   # идентификатор приложения на панели задач Windows (без пробелов)
+COOKIE_NAME = f"{APP_SLUG}_session"
+TOKEN_HEADER = f"x-{APP_SLUG}-token"
 
 
 @dataclass

@@ -1,4 +1,4 @@
-"""Запуск FoliAnt: сервер + окно.
+"""Запуск программы: сервер + окно.
 
   python start.py                 # обычный запуск
   python start.py --demo          # демо-режим: заглушки Ollama и Docling, данные в data/demo
@@ -42,8 +42,9 @@ for _name, _mode in (("stdout", "w"), ("stderr", "w"), ("stdin", "r")):
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from app import APP_NAME, __version__, exitguard, instance, launcher, platform_win  # noqa: E402
-from app.config import APP_USER_MODEL_ID, AppConfig, python_matches_target, target_python_version  # noqa: E402
+from app import APP_NAME, APP_TAG, exitguard, get_logger, instance, launcher, platform_win  # noqa: E402
+from app.config import APP_USER_MODEL_ID, TOKEN_HEADER, AppConfig, python_matches_target, target_python_version  # noqa: E402
+from app.console import ConsoleFormatter, file_formatter, say  # noqa: E402
 from app.tray import TrayIcon, spawn_window  # noqa: E402
 from app.window import WindowControl  # noqa: E402
 
@@ -52,7 +53,7 @@ REQUIRED_MODULES = ("fastapi", "uvicorn", "httpx", "numpy", "psutil")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(prog="start.py", description=f"{APP_NAME} {__version__}")
+    ap = argparse.ArgumentParser(prog="start.py", description=APP_TAG)
     ap.add_argument("--demo", action="store_true", help="демо-режим с заглушками (данные в data/demo)")
     ap.add_argument("--dev", action="store_true", help="режим разработки (API docs, лаборатория)")
     ap.add_argument("--no-window", action="store_true", help="не открывать окно, только сервер")
@@ -66,20 +67,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def setup_logging(logs_dir: Path) -> None:
+    """Журнал: файл `start.log` (время, программа@версия, уровень, источник) и консоль в виде «Название@Версия: текст»."""
     logs_dir.mkdir(parents=True, exist_ok=True)
-    handlers: list[logging.Handler] = [
-        logging.handlers.RotatingFileHandler(logs_dir / "start.log", maxBytes=1_000_000, backupCount=3,
-                                              encoding="utf-8")]
+    file_handler = logging.handlers.RotatingFileHandler(logs_dir / "start.log", maxBytes=1_000_000, backupCount=3,
+                                                        encoding="utf-8")
+    file_handler.setFormatter(file_formatter())
+    handlers: list[logging.Handler] = [file_handler]
     if sys.stderr is not None:
-        handlers.append(logging.StreamHandler(sys.stderr))
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-                        handlers=handlers, force=True)
+        console = logging.StreamHandler(sys.stderr)
+        console.setFormatter(ConsoleFormatter())
+        handlers.append(console)
+    logging.basicConfig(level=logging.INFO, handlers=handlers, force=True)
 
 
 def fatal(message: str) -> None:
     """Серьёзная ошибка запуска: в stderr, в журнал и (на Windows без консоли) окном — иначе её никто не увидит."""
-    print(f"{APP_NAME}: {message}", file=sys.stderr)
-    logging.getLogger("foliant").error(message)
+    say(message, file=sys.stderr)
+    get_logger().error(message)
     if platform_win.is_windows() and (sys.stderr is None or not sys.stderr.isatty()):
         try:
             import ctypes
@@ -108,7 +112,7 @@ def http_quit(info: dict, timeout: float = 5.0) -> bool:
     """Попросить работающий экземпляр завершиться (POST /api/app/exit)."""
     req = urllib.request.Request(
         f"http://127.0.0.1:{info['port']}/api/app/exit", json.dumps({"action": "quit"}).encode(),
-        {"Content-Type": "application/json", "X-FoliAnt-Token": info["token"]})
+        {"Content-Type": "application/json", TOKEN_HEADER: info["token"]})
     try:
         with urllib.request.urlopen(req, timeout=timeout):
             return True
@@ -119,17 +123,17 @@ def http_quit(info: dict, timeout: float = 5.0) -> bool:
 def quit_running(data_dir: Path) -> int:
     info = instance.find_running(data_dir)
     if not info:
-        print(f"{APP_NAME}: запущенная программа не найдена.")
+        say("запущенная программа не найдена.")
         return 0
     if not http_quit(info):
-        print(f"{APP_NAME}: не удалось отправить команду выхода.")
+        say("не удалось отправить команду выхода.")
         return 1
     for _ in range(100):
         if instance.find_running(data_dir, timeout=0.3) is None:
-            print(f"{APP_NAME}: остановлена.")
+            say("остановлена.")
             return 0
         time.sleep(0.1)
-    print(f"{APP_NAME}: команда отправлена, программа ещё завершается.")
+    say("команда отправлена, программа ещё завершается.")
     return 0
 
 
@@ -158,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg = AppConfig(data_dir=data_dir, root=ROOT, demo=args.demo, dev=args.dev, port=args.port,
                     idle_exit_s=args.idle_exit)
     setup_logging(cfg.logs_dir)
-    log = logging.getLogger("foliant")
+    log = get_logger()
     if not python_matches_target(sys.version_info):
         log.warning("Python %s: программа рассчитана на %s (файл PYTHON_VERSION); часть библиотек может не работать",
                     platform.python_version(), target_python_version())
@@ -189,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     log.info("задание «убить потомков при выходе»: %s", "создано" if job else "не создано (потомки завершаются явно при выходе)")
     instance.write(cfg.data_dir, port=server.port, token=cfg.token, instance_id=cfg.instance_id,
                    pid=os.getpid())
-    log.info("%s %s: сервер на порту %s (demo=%s)", APP_NAME, __version__, server.port, cfg.demo)
+    log.info("сервер на порту %s (demo=%s)", server.port, cfg.demo)
     control: WindowControl = server.app.state.window
     tray: TrayIcon | None = None
 
@@ -255,7 +259,7 @@ def run() -> int:
     except SystemExit as exc:
         return int(exc.code or 0) if isinstance(exc.code, int) or exc.code is None else 1
     except Exception:  # noqa: BLE001 — без консоли иначе исключение пропало бы бесследно
-        logging.getLogger("foliant").exception("необработанная ошибка")
+        get_logger().exception("необработанная ошибка")
         fatal("необработанная ошибка, подробности в data/logs/start.log")
         return 1
 

@@ -20,6 +20,7 @@ export const state = {
   modelsData: null,        // ответ /api/models
   gpu: null,               // ответ /api/gpu
   paramsSpec: null,        // /api/params/spec
+  palette: false,          // открыта палитра быстрого перехода (Ctrl+K)
   exitDialog: false,       // открыт диалог выхода
   exited: null,            // null | 'quit' | 'background' — экран после выхода
   exitClosed: false,       // окно закрыто программой
@@ -65,6 +66,10 @@ export function toast(kind, key, params, ttl = 6000) {
   setState({ toasts: [...state.toasts, { id, kind, key, params }] });
   if (ttl) setTimeout(() => dismissToast(id), ttl);
   return id;
+}
+// Тост об ошибке команды: сообщение сервера (detail.message) или текст исключения.
+export function reportError(e) {
+  return toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message });
 }
 export function dismissToast(id) {
   setState({ toasts: state.toasts.filter((t) => t.id !== id) });

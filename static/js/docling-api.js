@@ -1,5 +1,5 @@
 // Данные и действия раздела «Docling».
-import { state, setState, toast } from './store.js';
+import { state, setState, toast, reportError } from './store.js';
 import { get, post, put } from './api.js';
 
 export async function loadStatus() {
@@ -46,5 +46,5 @@ export async function startConvert(items, options) {
     const r = await post('/docling/convert', { items, options });
     toast('success', 'docling.toast.started');
     return r.task;
-  } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); return null; }
+  } catch (e) { reportError(e); return null; }
 }

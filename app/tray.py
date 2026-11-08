@@ -1,16 +1,15 @@
 """Значок в области уведомлений: показывается, пока программа работает в фоне без окна; пункты «Открыть окно» и «Выход»."""
 from __future__ import annotations
 
-import logging
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import platform_win
+from . import get_logger, platform_win
 
-log = logging.getLogger("foliant.tray")
+log = get_logger("tray")
 
 LABELS = {"ru": {"open": "Открыть окно", "quit": "Выход", "tip": "{name}: работает в фоне"},
           "en": {"open": "Open window", "quit": "Quit", "tip": "{name}: running in the background"}}

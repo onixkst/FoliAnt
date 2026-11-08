@@ -7,6 +7,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from . import APP_SLUG
+
 LOCK_NAME = "instance.json"
 
 
@@ -50,6 +52,6 @@ def find_running(data_dir: Path, timeout: float = 1.0) -> dict[str, Any] | None:
             data = json.load(r)
     except (OSError, ValueError, urllib.error.URLError, KeyError):
         return None
-    if data.get("app") == "foliant" and data.get("instance") == info.get("instance"):
+    if data.get("app") == APP_SLUG and data.get("instance") == info.get("instance"):
         return info
     return None

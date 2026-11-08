@@ -31,7 +31,13 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     assert(await page.locator('.palette').count() === 0, 'Esc закрывает палитру');
     await page.locator('.kbd-btn >> nth=2').click();
     await page.keyboard.press('Control+J');
-    await page.waitForFunction(async () => (await (await fetch('/api/settings')).json()).values['ui.hotkeys']['nav.palette'] === 'Ctrl+J');
+    // асинхронная функция в waitForFunction возвращает Promise (всегда «истину»), поэтому опрашиваем сервер сами
+    for (let i = 0; i < 50; i += 1) {
+      const saved = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).values['ui.hotkeys']['nav.palette']);
+      if (saved === 'Ctrl+J') break;
+      assert(i < 49, 'сочетание Ctrl+J не сохранилось на сервере: ' + saved);
+      await page.waitForTimeout(100);
+    }
     await page.keyboard.press('Control+K');
     assert(await page.locator('.palette').count() === 0, 'старая комбинация больше не работает');
     await page.keyboard.press('Control+J');
@@ -91,7 +97,9 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.press('.path-input', 'Enter');
     await page.waitForSelector('.crumbs');
     await page.click('.modal-foot button.primary');
-    await page.waitForSelector('.picked li code');
+    // от прошлого выбора на странице уже есть .picked li, поэтому ждём закрытия окна и списка из одной папки
+    await page.waitForSelector('.picker', { state: 'detached' });
+    await page.waitForFunction(() => document.querySelectorAll('.picked li').length === 1);
 
     // --- перетаскивание: режим браузера/Edge (путей нет) и имитация pywebview (Python присылает пути) ---
     const dropFile = async () => {
@@ -114,7 +122,7 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     // --- язык и тема без перезапуска ---
     await page.evaluate(() => { location.hash = '#/settings'; });
     await page.selectOption('#set-ui\\.language', 'en');
-    await page.waitForFunction(() => document.documentElement.lang === 'en' && document.querySelector('h1').textContent === 'Settings');
+    await page.waitForFunction(() => document.documentElement.lang === 'en' && document.querySelector('h1').textContent === 'Program settings');
     await page.selectOption('#set-ui\\.theme', 'dark');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -122,7 +130,7 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.selectOption('#set-ui\\.theme', 'light');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     await page.selectOption('#set-ui\\.language', 'ru');
-    await page.waitForFunction(() => document.querySelector('h1').textContent === 'Настройки');
+    await page.waitForFunction(() => document.querySelector('h1').textContent === 'Настройки программы');
     // анимации выключаются
     await page.evaluate(() => fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: { 'ui.animations': false } }) }));
     await page.waitForFunction(() => document.documentElement.dataset.anim === 'off');

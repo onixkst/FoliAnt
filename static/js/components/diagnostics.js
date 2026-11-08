@@ -2,7 +2,7 @@
 import { html, useState } from '../lib.js';
 import { t } from '../i18n.js';
 import { get, post } from '../api.js';
-import { toast } from '../store.js';
+import { reportError } from '../store.js';
 import { CopyButton, HelpButton } from './common.js';
 
 export function DiagnosticsCard() {
@@ -12,11 +12,11 @@ export function DiagnosticsCard() {
   const build = async () => {
     setBusy(true);
     try { const r = await get('/diagnostics/report'); setText(r.text); return r.text; }
-    catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); return ''; }
+    catch (e) { reportError(e); return ''; }
     finally { setBusy(false); }
   };
   const save = async () => {
-    try { const r = await post('/diagnostics/save'); setSaved(r); } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    try { const r = await post('/diagnostics/save'); setSaved(r); } catch (e) { reportError(e); }
   };
   return html`<section class="card"><h2>${t('diag.title')} <${HelpButton} id="diagnostics" /></h2>
     <p class="muted small-text">${t('diag.hint')}</p>

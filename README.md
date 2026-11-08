@@ -17,11 +17,12 @@ Spec: `docs/TZ.md`; architecture: `docs/ARCHITECTURE.md`; on-PC acceptance: `doc
 ### Возможности
 | Раздел | Что делает |
 |---|---|
-| **Поиск** | Вопрос по документам в четырёх режимах: **полный скан** (модель читает каждое окно; порт `scan_all.py` с окнами в символах/токенах, проверкой цитат ✔/◐/✖, продолжением, иерархическим итогом), **RAG** (отбор фрагментов по эмбеддингам + ключевой поиск), **гибрид** (модель читает только окна вокруг отобранных мест) и **точные слова** (мгновенно, без модели). Результаты — лента, таблица, лента со ссылками `[файл, стр.]`; встроенный просмотрщик PDF (pdf.js) с подсветкой цитат и слов вопроса, переходом по находкам, тёмной темой страниц и кнопкой «Открыть в программе». Кнопка «Цитата верна» у ложных ✖. **Сравнение 2–4 сторон** (моделей или настроек одной модели) на одних и тех же окнах с таблицей согласия; «Что пропустил бы гибрид?» для готового скана. Шаблоны вопросов и **наборы шаблонов**. Для RAG и гибрида — HyDE и переранжирование моделью. |
-| **Docling** | Чек-лист установки, конвертация папок и файлов порциями страниц (прогресс, ETA, пауза, продолжение), отчёт качества и переделка страниц с принудительным OCR, привязка исходников. |
-| **Модели** | Подключение и запуск Ollama, LLM и эмбеддинг-модели, видеокарта и оценка VRAM, параметры с пресетами и справкой «?», карточка «Память». |
+| **Подготовка документов** | Чек-лист установки, конвертация папок и файлов порциями страниц (прогресс, ETA, пауза, продолжение), отчёт качества и переделка страниц с принудительным OCR, привязка исходников. |
+| **Анализ документов** | Вопрос по документам в четырёх режимах: **полный скан** (модель читает каждое окно; порт `scan_all.py` с окнами в символах/токенах, проверкой цитат ✔/◐/✖, продолжением, иерархическим итогом), **RAG** (отбор фрагментов по эмбеддингам + ключевой поиск), **гибрид** (модель читает только окна вокруг отобранных мест) и **точные слова** (мгновенно, без модели). Результаты — лента, таблица, лента со ссылками `[файл, стр.]`; встроенный просмотрщик PDF (pdf.js) с подсветкой цитат и слов вопроса, переходом по находкам, тёмной темой страниц и кнопкой «Открыть в программе». Кнопка «Цитата верна» у ложных ✖. **Сравнение 2–4 сторон** (моделей или настроек одной модели) на одних и тех же окнах с таблицей согласия; «Что пропустил бы гибрид?» для готового скана. Шаблоны вопросов и **наборы шаблонов**. Для RAG и гибрида — HyDE и переранжирование моделью. |
 | **История** | Все запуски: фильтры, «Повторить» с теми же настройками, «Продолжить», очистка, экспорт результатов в Markdown и Excel (один запуск или вся история одним файлом), сравнение двух запусков. |
-| **Настройки** | Язык, тема, **готовые профили под ПК** (VRAM + ОЗУ: 8/12/16/24 + 16/32/64 ГБ, 8 ядер), **горячие клавиши** (`Ctrl+Enter`, `Esc`, `Ctrl+K` — переназначаются), пути, **профили настроек** (экспорт/импорт `.json`), диагностика («Скопировать отчёт об окружении»), лицензии. |
+| **Память машины** | ОЗУ компьютера (всего, занято, свободно, подкачка), видеокарта и ручной ввод VRAM, память процессов программы и кнопки «Освободить». |
+| **Параметры моделей** | Подключение и запуск Ollama, LLM и эмбеддинг-модели, оценка VRAM, параметры с пресетами и справкой «?», карточка «Память». |
+| **Настройки программы** | Язык, тема, **готовые профили под ПК** (VRAM + ОЗУ: 8/12/16/24 + 16/32/64 ГБ, 8 ядер), **горячие клавиши** (`Ctrl+Enter`, `Esc`, `Ctrl+K` — переназначаются), пути, **профили настроек** (экспорт/импорт `.json`), диагностика («Скопировать отчёт об окружении»), лицензии. |
 
 Любая долгая работа — задача: прогресс и оценка времени (ETA), пауза, отмена, продолжение после закрытия программы, журнал.
 У каждого параметра есть «?» с объяснением и рекомендациями для 8 и 12 ГБ видеопамяти.
@@ -34,7 +35,7 @@ Spec: `docs/TZ.md`; architecture: `docs/ARCHITECTURE.md`; on-PC acceptance: `doc
 3. **Без Ollama и Docling** (знакомство): `Start.bat --demo` — заглушки, данные в `data\demo`.
 
 Docling (отдельное окружение) и Ollama с моделями в комплект **не входят**: программа лишь проверяет их наличие. Для типичной настройки:
-в «Docling» укажите `python.exe` окружения Docling и папку моделей; в «Модели» нажмите «Запустить» (или запустите Ollama сами) и выберите LLM
+в «Подготовке документов» укажите `python.exe` окружения Docling и папку моделей; в «Параметрах моделей» нажмите «Запустить» (или запустите Ollama сами) и выберите LLM
 и (для RAG/гибрида) эмбеддинг-модель, лучше многоязычную (`bge-m3`, `qwen3-embedding`).
 
 ### Команды
@@ -55,12 +56,12 @@ python tools\verify_env.py --docling-python <python.exe Docling> --scan-check <�
 |---|---|
 | «Python not found» | Запустите `Setup.bat` (создаёт `.venv`) или установите программу из комплекта через `Install.bat`. |
 | Окно не открылось | Откройте адрес из `data\logs\start.log`; проверьте `Start.bat --console`. |
-| «Ollama: не найдена / не запущена» | Раздел «Модели» → «Запустить», либо укажите `ollama.exe` в «Настройках». |
-| Docling не найден | «Docling» → укажите `python.exe` окружения Docling; чек-лист покажет, чего не хватает. |
+| «Ollama: не найдена / не запущена» | Раздел «Параметры моделей» → «Запустить», либо укажите `ollama.exe` в «Настройках программы». |
+| Docling не найден | «Подготовка документов» → укажите `python.exe` окружения Docling; чек-лист покажет, чего не хватает. |
 | Поиск «усёк» текст / предупреждение об усечении | Уменьшите окно или увеличьте `num_ctx` (предупреждение с кнопкой исправления). |
-| Видеопамять занята после работы | «Модели» → «Память» → «Освободить всё». |
+| Видеопамять занята после работы | «Память машины» → «Освободить всё». |
 | Процесс не завершился | `Start.bat --quit`; в `data\logs\start.log` видно, какой шаг остановки завис. |
-| Нужна помощь | «Настройки» → «Диагностика» → «Скопировать отчёт об окружении» (без содержимого документов). |
+| Нужна помощь | «Настройки программы» → «Диагностика» → «Скопировать отчёт об окружении» (без содержимого документов). |
 
 ### Комплект установки
 ```bash
@@ -100,12 +101,12 @@ python tools/check_wheels.py                      # есть ли Windows-кол
 ## English
 
 ### Features
-**Search** — four modes: *full scan* (the model reads every window; a port of `scan_all.py` with window sizes in characters/tokens, quote verification ✔/◐/✖,
+**Document analysis** — four modes: *full scan* (the model reads every window; a port of `scan_all.py` with window sizes in characters/tokens, quote verification ✔/◐/✖,
 resume, hierarchical final answer), *RAG* (embedding retrieval + keyword search), *hybrid* (the model reads only windows around selected places) and
 *exact words* (instant, no model). Results as a feed, a table or a feed with clickable `[file, p.]` links that open the PDF at the right page (pdf.js) with
-highlighted quotes. *Model comparison* on the same windows; question templates. **Docling** — setup checklist, page-portion conversion with progress/ETA/pause/resume,
-quality report, forced-OCR page redo. **Models** — Ollama connection, VRAM estimate, parameters with “?” help, memory card. **History** — filters, repeat with the same
-settings, resume, clearing, export to Markdown/Excel. **Settings** — language, theme, paths, settings profiles (`.json` export/import), diagnostics report, licenses.
+highlighted quotes. *Model comparison* on the same windows; question templates. **Document preparation** — setup checklist, page-portion conversion with progress/ETA/pause/resume,
+quality report, forced-OCR page redo. **Model parameters** — Ollama connection, VRAM estimate, parameters with “?” help. **Machine memory** — RAM (total / used / free), graphics card, memory used by the program with “free” buttons. **History** — filters, repeat with the same
+settings, resume, clearing, export to Markdown/Excel. **Program settings** — language, theme, paths, settings profiles (`.json` export/import), diagnostics report, licenses.
 
 ### Quick start
 1. **Setup package** (recommended): unpack `FoliAnt-setup` and run `Install.bat`: it asks for the install folder, installs Python 3.12.10 for the current user if needed, creates a `.venv` and installs the bundled libraries offline (build the package with `tools/build_portable.py`).
@@ -113,10 +114,10 @@ settings, resume, clearing, export to Markdown/Excel. **Settings** — language,
 3. **Try without Ollama/Docling:** `Start.bat --demo` (stubs; data in `data\demo`).
 
 Docling (its own environment) and Ollama with models are **not** bundled; the app only checks them. Set the Docling `python.exe` and models folder on the Docling page,
-start Ollama on the Models page and pick an LLM and (for RAG/hybrid) a multilingual embedding model (`bge-m3`, `qwen3-embedding`).
+start Ollama on the Model parameters page and pick an LLM and (for RAG/hybrid) a multilingual embedding model (`bge-m3`, `qwen3-embedding`).
 
 ### Troubleshooting
-See the Russian table above; the log is `data\logs\start.log`; “Settings → Diagnostics → Copy the environment report” produces a report without document contents.
+See the Russian table above; the log is `data\logs\start.log`; “Program settings → Diagnostics → Copy the environment report” produces a report without document contents.
 
 ### Offline & security
 Loopback only (`127.0.0.1`) with a session token; strict CSP; no CDN or external fonts; Docling runs with `HF_HUB_OFFLINE=1`; user files are read-only.

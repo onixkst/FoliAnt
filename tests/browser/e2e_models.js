@@ -1,4 +1,4 @@
-// Сквозная проверка раздела «Модели» в headless-Chromium (демо-режим: заглушка Ollama, без nvidia-smi).
+// Сквозная проверка разделов «Параметры моделей» и «Память машины» в headless-Chromium (демо-режим: заглушка Ollama, без nvidia-smi).
 // node tests/browser/e2e_models.js "<url с токеном>" "<адрес заглушки Ollama>"
 const { chromium } = require('playwright');
 const fail = (msg) => { console.error('FAIL: ' + msg); process.exitCode = 1; };
@@ -30,10 +30,34 @@ let step = 'start';
     assert(/Ollama 0\.0\.0-fake/.test(await text('.ollama-status')), 'статус Ollama в левом меню');
 
     step = 'видеокарта не определена';
-    // видеокарта не определена → ручной ввод VRAM
-    assert(/Видеокарта не определена/.test(await text('.gpu-row, .card:has(h2:has-text("Видеокарта"))')), 'GPU не определена');
+    // видеокарта теперь в разделе «Память машины»: не определена → ручной ввод VRAM
+    assert(await page.locator('.card:has(h2:has-text("Видеокарта"))').count() === 0, 'видеокарты больше нет на странице моделей');
+    await page.evaluate(() => { location.hash = '#/memory'; });
+    await page.waitForSelector('.card:has(h2:has-text("Видеокарта"))');
+    assert(/Видеокарта не определена/.test(await text('.card:has(h2:has-text("Видеокарта"))')), 'GPU не определена');
     await page.fill('input.narrow', '8');
     await page.press('input.narrow', 'Tab');
+    step = 'ОЗУ и память программы';
+    await page.waitForSelector('.ram-stats');
+    const ramText = await text('.ram-stats');
+    assert(/Всего/.test(ramText) && /Занято/.test(ramText) && /Свободно/.test(ramText), 'подробности ОЗУ: ' + ramText);
+    assert(await page.locator('.card:has(h2:has-text("Память, занятая программой"))').count() === 1, 'карточка памяти программы');
+    assert(/Память машины/.test(await text('.sidebar a.active')), 'активный пункт меню');
+    step = 'полоса VRAM';
+    // видеокарта определена (подмена ответа): полоса занятой видеопамяти, как у ОЗУ
+    await page.route('**/api/gpu*', (r) => r.fulfill({ json: { state: 'ok', gpus: [{ index: 0, name: 'Test GPU', total_mb: 8192, free_mb: 1200 }],
+      index: 0, manual_vram_gb: 0, held_by_ollama_gb: 0, message: '' } }));
+    await page.click('.card:has(h2:has-text("Видеокарта")) button:has-text("Обновить")');
+    await page.waitForSelector('.gpu-row');
+    const vramBar = page.locator('.progress[aria-label="Занято VRAM"]');
+    assert(await vramBar.getAttribute('aria-valuenow') === '85', 'VRAM занято 85 %');
+    assert(await vramBar.locator('.progress-fill.fill-warn').count() === 1, 'от 80 % полоса жёлтая');
+    assert(/занято: 6\.8/.test(await text('.gpu-row')), 'подробности VRAM: ' + await text('.gpu-row'));
+    await page.unroute('**/api/gpu*');
+    await page.click('.card:has(h2:has-text("Видеокарта")) button:has-text("Обновить")');
+    await page.waitForFunction(() => !document.querySelector('.gpu-row'));
+    await page.evaluate(() => { location.hash = '#/models'; });
+    await page.waitForSelector('.models-table');
 
     step = 'выбор активной LLM';
     // выбор активной LLM → оценка VRAM

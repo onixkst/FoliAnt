@@ -1,6 +1,6 @@
 // Шаблоны вопросов: список с поиском, применить / запустить, сохранить текущий вопрос с настройками и промптами.
 import { html, useEffect, useState } from '../lib.js';
-import { state, setState, toast, useStore } from '../store.js';
+import { state, setState, toast, useStore, reportError } from '../store.js';
 import { t, has } from '../i18n.js';
 import { get, post, del } from '../api.js';
 import { Icon } from '../icons.js';
@@ -15,7 +15,7 @@ function BatchStatus({ batch, onClose }) {
   const done = ids.filter((id) => ['done', 'failed', 'canceled', 'interrupted'].includes(tasks[id]?.state)).length;
   const exportAll = async () => {
     try { const r = await post('/history/export', { ids }); toast('success', 'history.exported', { name: r.name, n: r.runs }); }
-    catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    catch (e) { reportError(e); }
   };
   return html`<div class="batch-status banner info"><b>${t('tpl.batch_progress', { done, total: ids.length })}</b>
     ${batch.failed.length ? html` · <span class="err-text">${t('tpl.batch_failed', { n: batch.failed.length })}</span>` : null}
@@ -40,14 +40,14 @@ export function TemplatesCard({ question, mode, so, rag, params, targets = [], o
       setState({ settings: { ...state.settings, ...r.values } });
       onApplied(label(tpl, 'question'));
       if (run) onRun();
-    } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    } catch (e) { reportError(e); }
   };
   const togglePick = (id) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
   const runBatch = async () => {
     try {
       setBatch(await post('/templates/batch', { ids: [...picked], targets }));
       setPicked(new Set());
-    } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    } catch (e) { reportError(e); }
   };
   const save = async () => {
     const { prompts, ...scan } = so;
@@ -56,11 +56,11 @@ export function TemplatesCard({ question, mode, so, rag, params, targets = [], o
       toast('success', 'tpl.saved');
       setName('');
       load();
-    } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    } catch (e) { reportError(e); }
   };
   const remove = async (tpl) => {
     if (!window.confirm(t('tpl.confirm_delete', { name: tpl.name }))) return;
-    try { await del(`/templates/${tpl.id}`); load(); } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    try { await del(`/templates/${tpl.id}`); load(); } catch (e) { reportError(e); }
   };
   return html`<section class="card"><details open=${open} onToggle=${(e) => setOpen(e.target.open)}>
     <summary class="tpl-summary"><b>${t('tpl.title')}</b> <span class="muted small-text">${t('tpl.hint')}</span></summary>

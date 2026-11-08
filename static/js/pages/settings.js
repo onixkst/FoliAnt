@@ -2,10 +2,11 @@ import { html, useEffect, useState } from '../lib.js';
 import { useStore, setState, state, toast } from '../store.js';
 import { t, has, loadLang } from '../i18n.js';
 import { put, del, get } from '../api.js';
-import { ProfilesCard, HardwareProfilesCard } from '../components/profiles.js';
+import { ProfilesCard } from '../components/profiles/saved.js';
+import { HardwareProfilesCard } from '../components/profiles/hardware.js';
 import { DiagnosticsCard } from '../components/diagnostics.js';
 import { PageHeader, Switch, HelpButton } from '../components/common.js';
-import { ACTIONS, bindings, defaultHotkeys, comboFromEvent, isAcceptable } from '../hotkeys.js';
+import { ACTIONS, bindings, defaultHotkeys, startCapture, stopCapture } from '../hotkeys.js';
 
 const GROUPS = ['ui', 'window', 'tasks', 'notify', 'files', 'paths'];
 
@@ -52,29 +53,20 @@ function HotkeysCard() {
   const [hint, setHint] = useState(null);
   const current = bindings();
   const store = (next) => save('ui.hotkeys', next);
-  useEffect(() => {
-    if (!capturing) return undefined;
-    const onKey = (e) => {
-      e.preventDefault(); e.stopPropagation();
-      if (e.key === 'Escape') { setHint(null); setState({ hotkeyCapture: null }); return; }
-      const combo = comboFromEvent(e);
-      if (!combo) return;
-      if (!isAcceptable(combo)) { setHint(t('hotkeys.need_modifier')); return; }
-      const other = ACTIONS.find((a) => a !== capturing && current[a] === combo);
-      if (other) { setHint(t('hotkeys.conflict', { action: t(`hotkey.${other}`) })); return; }
-      setHint(null); setState({ hotkeyCapture: null });
-      store({ ...current, [capturing]: combo });
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [capturing, state.settings['ui.hotkeys']]);
+  useEffect(() => stopCapture, []);                 // уходим со страницы — запись прекращается
+  const showHint = (h) => setHint(h && t(h.key, h.params && { action: t(`hotkey.${h.params.action}`) }));
+  const toggleCapture = (action) => {
+    setHint(null);
+    if (capturing === action) { stopCapture(); return; }
+    startCapture(action, { onHint: showHint, onCombo: (combo) => store({ ...bindings(), [action]: combo }) });
+  };
   const defaults = defaultHotkeys();
   return html`<section class="card"><h2>${t('hotkeys.title')}</h2>
     <p class="muted">${t('hotkeys.desc')}</p>
     ${ACTIONS.map((a) => html`<div class="setting-row" key=${a}>
       <div class="setting-text"><label>${t(`hotkey.${a}`)}</label></div>
       <div class="setting-control">
-        <button type="button" class=${`btn small kbd-btn${capturing === a ? ' capturing' : ''}`} onClick=${() => { setHint(null); setState({ hotkeyCapture: capturing === a ? null : a }); }}>
+        <button type="button" class=${`btn small kbd-btn${capturing === a ? ' capturing' : ''}`} onClick=${() => toggleCapture(a)}>
           ${capturing === a ? t('hotkeys.press') : (current[a] || t('hotkeys.disabled'))}</button>
         <button type="button" class="btn small" disabled=${!current[a]} onClick=${() => store({ ...current, [a]: '' })}>${t('hotkeys.disable')}</button>
         <button type="button" class="btn small" disabled=${current[a] === defaults[a]} onClick=${() => store({ ...current, [a]: defaults[a] })}>${t('hotkeys.reset')}</button>

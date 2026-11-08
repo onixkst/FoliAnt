@@ -6,6 +6,7 @@ import { formatDuration, percent } from '../format.js';
 import { get, put } from '../api.js';
 import { taskTitle } from '../events.js';
 import { openExitDialog } from './exitdialog.js';
+import { visiblePages } from '../nav.js';
 
 const ACTIVE = ['queued', 'running', 'paused', 'cancelling'];
 
@@ -50,19 +51,17 @@ export function Sidebar() {
   const sys = useStore((s) => s.sys);
   const collapsed = useStore((s) => s.settings['ui.sidebar_collapsed']);
   useStore((s) => s.rev);
-  const items = [['search', 'search'], ['docling', 'docling'], ['models', 'models'], ['history', 'history'], ['settings', 'settings']];
-  if (sys.demo || sys.dev) items.push(['lab', 'lab']);
   const toggle = () => {
     setState({ settings: { ...state.settings, 'ui.sidebar_collapsed': !collapsed } });
     put('/settings', { values: { 'ui.sidebar_collapsed': !collapsed } }).catch(() => {});
   };
   return html`<aside class=${`sidebar${collapsed ? ' collapsed' : ''}`}>
-    <div class="brand"><img class="logo" src="/img/logo.svg" alt="" width="28" height="28" /><span class="brand-name">FoliAnt</span>
+    <div class="brand"><img class="logo" src="/img/logo.svg" alt="" width="28" height="28" /><span class="brand-name">${sys.name}</span>
       ${sys.demo ? html`<span class="demo-badge" title=${t('demo.hint')}>${t('demo.badge')}</span>` : null}</div>
     <nav aria-label=${t('nav.main')}>
-      <ul>${items.map(([page, icon]) => html`<li><a href=${`#/${page}`} class=${route.page === page ? 'active' : ''}
-          aria-current=${route.page === page ? 'page' : undefined} title=${t(`nav.${page}`)}>
-          <${Icon} name=${icon} size=${20} /><span class="nav-label">${t(`nav.${page}`)}</span></a></li>`)}</ul>
+      <ul>${visiblePages(sys).map(({ id, icon }) => html`<li><a href=${`#/${id}`} class=${route.page === id ? 'active' : ''}
+          aria-current=${route.page === id ? 'page' : undefined} title=${t(`nav.${id}`)}>
+          <${Icon} name=${icon} size=${20} /><span class="nav-label">${t(`nav.${id}`)}</span></a></li>`)}</ul>
     </nav>
     <div class="sidebar-bottom">
       ${collapsed ? null : html`<${ActiveTask} />`}

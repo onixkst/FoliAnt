@@ -15,9 +15,12 @@ export async function loadLang(next) {
   setState({ rev: state.rev + 1 });
 }
 
+// В любом тексте доступны {app} и {version}: название и версия программы с сервера (app/__init__.py).
+const brand = () => ({ app: state.sys.name, version: state.sys.version });
+
 function interpolate(text, params) {
-  if (!params) return text;
-  return text.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+  const all = { ...brand(), ...params };
+  return text.replace(/\{(\w+)\}/g, (m, k) => (k in all && all[k] !== undefined ? String(all[k]) : m));
 }
 
 export function has(key) { return key in dict.ui; }
@@ -34,4 +37,9 @@ export function tn(key, n, params) {
   return text === undefined ? `⟦${key}.${cat}⟧` : interpolate(text, { n, ...params });
 }
 
-export function helpEntry(id) { return dict.help[id]; }
+// Справка: в текстах подставляются только {app} и {version}, остальные фигурные скобки остаются как есть.
+export function helpEntry(id) {
+  const entry = dict.help[id];
+  if (!entry) return entry;
+  return Object.fromEntries(Object.entries(entry).map(([k, v]) => [k, typeof v === 'string' ? interpolate(v) : v]));
+}

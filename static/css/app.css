@@ -1,4 +1,4 @@
-/* FoliAnt — минималистичный стиль на CSS-переменных. Системные шрифты, никаких внешних ресурсов. */
+/* Минималистичный стиль на CSS-переменных. Системные шрифты, никаких внешних ресурсов. */
 :root {
   --bg: #f4f6f8; --surface: #ffffff; --surface-2: #eef1f4; --border: #d9dee4; --text: #1a1f25; --muted: #566170;
   --accent: #1f5fa8; --accent-hover: #194f8c; --accent-contrast: #ffffff; --accent-soft: #e3eefa;
@@ -170,6 +170,9 @@ a { color: var(--accent); } code, pre, .mono { font-family: var(--mono); }
 
 /* --- раздел «Модели» --- */
 .form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .form-grid.two label { color: var(--text); }
+.ram-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 20px; margin-top: 12px; }
+.ram-stat { display: flex; flex-direction: column; gap: 2px; } .fill-warn { background: var(--warn); }
+.gpu-row + .progress { margin: 10px 0; }
 .conn-row, .gpu-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; } .mono { font-family: var(--mono); }
 .inline { display: inline-flex; gap: 8px; align-items: center; color: var(--muted); } .narrow { width: 90px; }
 .model-select { width: 100%; } .cap { display: inline-block; padding: 0 7px; margin: 0 3px 2px 0; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); font-size: .82em; }

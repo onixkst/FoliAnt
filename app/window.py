@@ -5,10 +5,11 @@
 """
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable
 
-log = logging.getLogger("foliant.window")
+from . import get_logger
+
+log = get_logger("window")
 
 CHOICES = ("quit", "background")   # полный выход | окно закрыто, программа работает в фоне
 
