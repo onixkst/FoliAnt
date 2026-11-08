@@ -11,7 +11,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HEADER = ("FoliAnt — лицензии сторонних компонентов / third-party licenses\n"
+sys.path.insert(0, str(ROOT))
+from app import APP_NAME  # noqa: E402
+
+HEADER = (f"{APP_NAME} — лицензии сторонних компонентов / third-party licenses\n"
           "Сама программа не включает Docling и модели Ollama (отдельные продукты со своими лицензиями).\n"
           "The program does not bundle Docling or Ollama models (separate products with their own licenses).\n")
 

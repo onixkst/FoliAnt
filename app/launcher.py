@@ -1,19 +1,18 @@
 """Выбор способа показа окна: pywebview → Edge/Chrome `--app` → браузер по умолчанию."""
 from __future__ import annotations
 
-import logging
 import subprocess
 import time
 import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
-from . import APP_NAME, platform_win
+from . import APP_NAME, get_logger, platform_win
 from .config import DEFAULT_IDLE_EXIT_S, AppConfig
 from .desktop import run_webview
 from .window import WindowControl
 
-log = logging.getLogger("foliant.launcher")
+log = get_logger("launcher")
 MODES = ("auto", "pywebview", "app", "browser")
 QUICK_EXIT_S = 3.0   # если `--app`-процесс завершился быстрее, он передал окно другому экземпляру
 

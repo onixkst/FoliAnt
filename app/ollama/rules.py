@@ -69,7 +69,7 @@ def check_run(ctx: RunContext) -> list[dict[str, Any]]:
             out.append(make("CTX_GT_MODEL_MAX", num_ctx=num_ctx, max=llm.context_length,
                             fix={"kind": "set_param", "key": "num_ctx", "value": llm.context_length}))
         if not ctx.gpu_known:
-            out.append(make("GPU_UNKNOWN"))
+            out.append(make("GPU_UNKNOWN", fix={"kind": "open_page", "page": "memory"}))
         elif ctx.estimate is not None:
             e = ctx.estimate
             if e.level == "red":

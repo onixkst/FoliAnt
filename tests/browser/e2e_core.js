@@ -114,7 +114,7 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     // --- язык и тема без перезапуска ---
     await page.evaluate(() => { location.hash = '#/settings'; });
     await page.selectOption('#set-ui\\.language', 'en');
-    await page.waitForFunction(() => document.documentElement.lang === 'en' && document.querySelector('h1').textContent === 'Settings');
+    await page.waitForFunction(() => document.documentElement.lang === 'en' && document.querySelector('h1').textContent === 'Program settings');
     await page.selectOption('#set-ui\\.theme', 'dark');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -122,7 +122,7 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     await page.selectOption('#set-ui\\.theme', 'light');
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
     await page.selectOption('#set-ui\\.language', 'ru');
-    await page.waitForFunction(() => document.querySelector('h1').textContent === 'Настройки');
+    await page.waitForFunction(() => document.querySelector('h1').textContent === 'Настройки программы');
     // анимации выключаются
     await page.evaluate(() => fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: { 'ui.animations': false } }) }));
     await page.waitForFunction(() => document.documentElement.dataset.anim === 'off');

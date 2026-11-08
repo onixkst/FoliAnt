@@ -13,6 +13,8 @@ import { ModelsPage } from './pages/models.js';
 import { HistoryPage } from './pages/history.js';
 import { SettingsPage } from './pages/settings.js';
 import { LabPage } from './pages/lab.js';
+import { MemoryPage } from './pages/memory.js';
+import { DEFAULT_PAGE } from './nav.js';
 import { TaskPage } from './pages/taskpage.js';
 import { ProfileSuggestion } from './components/profiles.js';
 import { ExitDialog, ExitScreen, installExitRequestListener } from './components/exitdialog.js';
@@ -20,11 +22,12 @@ import { Palette } from './components/palette.js';
 import { TaskbarProgress } from './components/taskbar.js';
 import { installHotkeys } from './hotkeys.js';
 
-const PAGES = { search: SearchPage, docling: DoclingPage, models: ModelsPage, history: HistoryPage,
+// Страницы по идентификаторам разделов (порядок и значки в меню — в nav.js).
+const PAGES = { docling: DoclingPage, search: SearchPage, history: HistoryPage, memory: MemoryPage, models: ModelsPage,
   settings: SettingsPage, lab: LabPage };
 
 function parseRoute() {
-  const [, page = 'search', arg = null] = location.hash.split('/');
+  const [, page = DEFAULT_PAGE, arg = null] = location.hash.split('/');
   setState({ route: { page, arg } });
 }
 
@@ -47,8 +50,8 @@ function App() {
   useStore((s) => s.settings['ui.font_size']);
   useStore((s) => s.rev);
   useEffect(applyUi, [sys, state.settings['ui.animations'], state.settings['ui.font_size']]);
-  useEffect(() => { document.title = `FoliAnt${state.sys.demo ? ' · ' + t('demo.badge') : ''}`; }, [state.rev]);
-  const Page = route.page === 'task' ? null : (PAGES[route.page] || SearchPage);
+  useEffect(() => { document.title = `${state.sys.name}${state.sys.demo ? ' · ' + t('demo.badge') : ''}`; }, [state.rev]);
+  const Page = route.page === 'task' ? null : (PAGES[route.page] || PAGES[DEFAULT_PAGE]);
   return html`<div class="app">
     <${Sidebar} />
     <main class="content" id="main">
@@ -78,5 +81,5 @@ async function boot() {
 
 boot().catch((e) => {
   console.error(e);
-  document.getElementById('app').textContent = `FoliAnt: ${e.message}`;
+  document.getElementById('app').textContent = `${document.title}: ${e.message}`;
 });

@@ -223,13 +223,21 @@
   },
   "memory_use": {
     "title": "Memory: who uses what",
-    "what": "The table shows RAM of the program's processes: the FoliAnt server, the Docling worker (layout and OCR models — usually 3–6 GB RAM plus VRAM), Ollama if the program started it, and the WebView window. Task Manager groups all of them under one “FoliAnt” name.",
+    "what": "The table shows RAM of the program's processes: the {app} server, the Docling worker (layout and OCR models — usually 3–6 GB RAM plus VRAM), Ollama if the program started it, and the WebView window. Task Manager groups all of them under one “{app}” name.",
     "more": "After a conversion the Docling worker stays in memory (setting “Keep the worker…”) so the next conversion starts at once.",
     "less": "Fewer minutes free the memory sooner, but every new conversion reloads the models (tens of seconds).",
     "recommend": "2–3 minutes. Before a search the program closes an idle Docling worker itself, and after a search it unloads the model from Ollama.",
     "recommend_8gb": "With 8 GB of VRAM the Docling worker and an Ollama model do not fit together — free one before the other.",
     "recommend_12gb": "With 12 GB a small model and Docling may coexist, but do not count on it.",
     "when": "If VRAM or RAM stays occupied after work, press “Free everything”. An Ollama not started by the program is not owned by it: unload its models with “Unload Ollama models”."
+  },
+  "ram_use": {
+    "title": "Machine RAM",
+    "what": "RAM of the whole computer, not only of the program: how much there is, how much is in use, how much is still free, plus the share used by the program itself and the page file.",
+    "more": "The less free memory, the higher the chance that Windows starts swapping to the page file: conversion and analysis slow down.",
+    "less": "The bar shows the used share of RAM: yellow from 80 %, red from 92 %.",
+    "recommend": "Keep at least 4–6 GB free before a Docling conversion and the same before loading a large Ollama model.",
+    "when": "If free memory is low, close extra programs or press “Free everything” below: the Docling worker and Ollama models will be unloaded."
   },
   "min_p": {
     "title": "min_p",
@@ -661,7 +669,7 @@
     "what": "How many windows are processed at the same time.",
     "more": "Speeds things up only if Ollama runs with OLLAMA_NUM_PARALLEL above 1; the KV cache grows proportionally and may not fit in VRAM.",
     "less": "One request at a time is the safest option for 8 GB.",
-    "recommend": "1. Increase only after changing OLLAMA_NUM_PARALLEL on the Models page.",
+    "recommend": "1. Increase only after changing OLLAMA_NUM_PARALLEL on the Model parameters page.",
     "recommend_8gb": "On 8 GB keep 1.",
     "recommend_12gb": "On 12 GB you can try 2 with OLLAMA_NUM_PARALLEL=2 and a small num_ctx.",
     "when": "If the GPU idles between requests and there is VRAM to spare, try 2."

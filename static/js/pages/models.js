@@ -9,9 +9,8 @@ import { ParamsPanel } from '../components/params.js';
 import { VramCard } from '../components/vram.js';
 import { ModelSelect } from '../components/modelselect.js';
 import { WarningList } from '../components/warnings.js';
-import { loadModels, loadGpu, loadSpec, saveSetting, startOllama, unloadModels } from '../models-api.js';
+import { loadModels, loadSpec, saveSetting, startOllama, unloadModels } from '../models-api.js';
 import { toast } from '../store.js';
-import { MemoryCard } from '../components/memory.js';
 
 const SERVER_ENV = [
   ['OLLAMA_FLASH_ATTENTION', 'flash_attention'], ['OLLAMA_KV_CACHE_TYPE', 'kv_cache_type'], ['OLLAMA_NUM_PARALLEL', 'num_parallel'],
@@ -34,33 +33,6 @@ function ConnectionCard({ status, busy }) {
     ${o.state === 'not_found' ? html`<p class="muted">${t('models.not_found_hint')} <a href="#/settings">${t('nav.settings')}</a></p>` : null}
     ${o.state === 'down' ? html`<p class="muted">${t('models.down_hint')}</p>` : null}
     ${o.started_by_app ? html`<p class="muted">${t('models.started_by_app')}</p>` : null}
-  </section>`;
-}
-
-function GpuCard({ gpu }) {
-  const manual = useStore((s) => s.settings['gpu.manual_vram_gb']);
-  const index = useStore((s) => s.settings['gpu.index']);
-  const [draft, setDraft] = useState(null);
-  if (!gpu) return null;
-  const g = gpu.gpus && gpu.gpus[Math.min(index, gpu.gpus.length - 1)];
-  const free = g ? g.free_mb / 1024 : null;
-  const level = !g ? 'yellow' : free > 2 ? 'green' : free > 0.7 ? 'yellow' : 'red';
-  return html`<section class="card"><h2>${t('models.gpu')} <${HelpButton} id="manual_vram" /></h2>
-    ${g ? html`<div class="gpu-row">
-        <${TrafficLight} level=${level} label=${g.name} />
-        <span>${t('models.gpu.total')}: <b>${(g.total_mb / 1024).toFixed(1)} ${t('size.gb')}</b></span>
-        <span>${t('models.gpu.free')}: <b>${(g.free_mb / 1024).toFixed(1)} ${t('size.gb')}</b></span>
-        ${gpu.held_by_ollama_gb ? html`<span>${t('models.gpu.held')}: <b>${gpu.held_by_ollama_gb} ${t('size.gb')}</b></span>` : null}
-      </div>
-      ${gpu.gpus.length > 1 ? html`<label class="inline">${t('models.gpu.pick')}
-        <select class="input" value=${index} onChange=${(e) => saveSetting('gpu.index', Number(e.target.value))}>
-          ${gpu.gpus.map((x) => html`<option value=${x.index}>${x.index}: ${x.name}</option>`)}</select></label>` : null}`
-      : html`<p><${Icon} name="info" size=${16} /> ${t(`models.gpu.state.${gpu.state}`)}</p><p class="muted">${gpu.message}</p>`}
-    <div class="row"><label class="inline">${t('models.gpu.manual')}
-      <input class="input narrow" type="number" min="0" max="512" step="0.5" placeholder=${t('param.auto')} value=${draft ?? (manual || '')}
-        disabled=${Boolean(g)} onInput=${(e) => setDraft(e.target.value)}
-        onBlur=${() => { if (draft !== null) { saveSetting('gpu.manual_vram_gb', Number(draft || 0)); setDraft(null); loadGpu(true); } }} /> ${t('size.gb')}</label>
-      <button type="button" class="btn small" onClick=${() => loadGpu(true)}>${t('models.refresh')}</button></div>
   </section>`;
 }
 
@@ -162,7 +134,6 @@ function ServerEnvCard({ status }) {
 
 export function ModelsPage() {
   const data = useStore((s) => s.modelsData);
-  const gpu = useStore((s) => s.gpu);
   const settings = useStore((s) => s.settings);
   const [vram, setVram] = useState(null);
   const [warnings, setWarnings] = useState([]);
@@ -172,7 +143,6 @@ export function ModelsPage() {
 
   const refreshAll = async (full = true) => {
     try { await loadModels(full); } catch { /* статус покажет «не запущена» */ }
-    loadGpu();
   };
   useEffect(() => {
     loadSpec().catch(() => {});
@@ -206,8 +176,6 @@ export function ModelsPage() {
   const pick = (kind, key) => (m) => { saveSetting(key, m.name); toast('success', 'models.toast.active_set', { name: m.name }); };
   return html`<${PageHeader} title=${t('nav.models')} />
     <${ConnectionCard} status=${data?.ollama} busy=${busy} />
-    <${GpuCard} gpu=${gpu} />
-    <${MemoryCard} />
     ${connected ? html`
       <${ActiveModels} models=${models} />
       <section class="card"><h2>${t('models.params')}</h2>

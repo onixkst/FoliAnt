@@ -105,7 +105,7 @@ def test_dynamic_key_families_exist():
     families = {
         "state.{}": sorted(FINAL_STATES | ACTIVE_STATES) + ["pausing"],
         "toast.task.{}": sorted(FINAL_STATES),
-        "nav.{}": ["search", "docling", "models", "history", "settings", "lab"],
+        "nav.{}": ["docling", "search", "history", "memory", "models", "settings", "lab"],
         "metric.{}": ["tokens_per_s", "prompt_tokens", "vram_gb", "gpu_util"],
         "log.level.{}": ["info", "warn", "error"],
         "help.section.{}": ["what", "more", "less", "recommend", "when"],
@@ -139,7 +139,7 @@ def test_dynamic_key_families_exist():
         "docopt.engine.{}": ["auto", "easyocr", "rapidocr", "tesseract", "tesseract_cli", "ocrmac"],
         "docopt.{}": [d.key for d in OPTION_DEFS],
         "stage.docling.{}": ["prepare", "convert", "save"],
-        "fix.open_page.{}": ["models", "settings"],
+        "fix.open_page.{}": ["models", "settings", "memory"],
         "scan.opt.{}": list(SO.SPEC),
         "scan.final_mode.{}": list(SO.FINAL_MODES),
         "scan.lang.{}": list(SO.LANGS),

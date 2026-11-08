@@ -12,17 +12,17 @@ from __future__ import annotations
 
 import inspect
 import json
-import logging
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import platform_win
+from . import get_logger, platform_win
+from .console import say
 from .window import WindowControl
 
-log = logging.getLogger("foliant.desktop")
+log = get_logger("desktop")
 ASK_REPEAT_S = 8.0     # повторный щелчок по × за это время = «закрыть только окно»
 
 
@@ -178,8 +178,8 @@ def run_webview(url: str, title: str, storage_path: Path, *, width: int = 1280, 
         import webview  # type: ignore[import-not-found]
     except Exception as exc:  # noqa: BLE001 — отсутствие пакета не ошибка, запасной режим
         log.info("pywebview недоступен: %r", exc)
-        print("FoliAnt: pywebview не установлен — окно откроется в режиме Edge/Chrome. "
-              "Для окна приложения и перетаскивания файлов: python -m pip install -r requirements.txt")
+        say("pywebview не установлен — окно откроется в режиме Edge/Chrome. "
+            "Для окна приложения и перетаскивания файлов: python -m pip install -r requirements.txt")
         return False
     api = api or DesktopApi(control, on_quit, close_action, icon, title)
     try:

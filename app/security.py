@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import hmac
+from html import escape
 from urllib.parse import parse_qs
 
+from . import APP_NAME
 from .config import COOKIE_NAME, TOKEN_HEADER
 
 # default-src 'self' + blob:/data: для просмотрщика PDF; 'wasm-unsafe-eval' нужен pdf.js для декодеров JPEG2000/JBIG2/ICC (только WebAssembly,
@@ -12,9 +14,9 @@ CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self'
        "frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 PUBLIC_PATHS = frozenset({"/api/ping"})
 DENIED_HTML = (
-    "<!doctype html><meta charset=utf-8><title>FoliAnt</title>"
+    f"<!doctype html><meta charset=utf-8><title>{escape(APP_NAME)}</title>"
     "<body style='font-family:sans-serif;max-width:40em;margin:3em auto'>"
-    "<h1>FoliAnt</h1><p>Доступ закрыт: откройте программу через её запуск (Start.bat).</p>"
+    f"<h1>{escape(APP_NAME)}</h1><p>Доступ закрыт: откройте программу через её запуск (Start.bat).</p>"
     "<p>Access denied: open the app through its launcher (Start.bat).</p></body>"
 ).encode("utf-8")
 

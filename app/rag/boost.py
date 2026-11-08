@@ -6,15 +6,15 @@
 from __future__ import annotations
 
 import json
-import logging
 import re
 from typing import Any
 
+from .. import get_logger
 from ..ollama import params as P
 from ..ollama.client import OllamaDown, OllamaError
 from .retrieve import Hit
 
-log = logging.getLogger("foliant.rag")
+log = get_logger("rag")
 
 HYDE_WORDS = 80
 HYDE_SYSTEM = ("Ты помогаешь искать информацию в документах. Напиши короткий правдоподобный ответ на вопрос "

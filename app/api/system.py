@@ -8,7 +8,7 @@ import time
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
-from .. import APP_NAME, __version__, platform_win
+from .. import APP_NAME, APP_SLUG, __version__, platform_win
 from ..config import SSE_PING_S
 from ..core.events import CLOSE, format_sse
 from .deps import err, svc
@@ -20,7 +20,7 @@ router = APIRouter()
 async def ping(request: Request):
     """Без авторизации: нужен второму запуску, чтобы найти живой экземпляр."""
     cfg = svc(request).cfg
-    return {"app": "foliant", "version": __version__, "instance": cfg.instance_id}
+    return {"app": APP_SLUG, "version": __version__, "instance": cfg.instance_id}
 
 
 @router.get("/system/info")
@@ -117,16 +117,28 @@ def _label_children(s) -> list[dict]:
     return rows
 
 
+def _ram_info() -> dict:
+    """Оперативная память машины целиком (не только программы): всего, занято, доступно, подкачка."""
+    import psutil
+    vm = psutil.virtual_memory()
+    swap = psutil.swap_memory()
+    mb = lambda n: round(n / 1048576)  # noqa: E731
+    return {"total_mb": mb(vm.total), "available_mb": mb(vm.available), "used_mb": mb(vm.total - vm.available),
+            "percent": round(100 * (vm.total - vm.available) / vm.total, 1) if vm.total else 0.0,
+            "swap_total_mb": mb(swap.total), "swap_used_mb": mb(swap.used)}
+
+
 @router.get("/system/memory")
 async def system_memory(request: Request):
-    """Кто занимает память: процессы программы + модели, загруженные в Ollama."""
+    """Кто занимает память: ОЗУ машины, процессы программы и модели, загруженные в Ollama."""
     s = svc(request)
     rows = await asyncio.to_thread(_label_children, s)
+    ram = await asyncio.to_thread(_ram_info)
     try:
         ps = await s.ollama.ps()
     except Exception:  # noqa: BLE001 — Ollama может быть остановлена
         ps = []
-    return {"processes": rows, "total_mb": sum(r["rss_mb"] for r in rows if r["label"] != "ollama_external"),
+    return {"ram": ram, "processes": rows, "total_mb": sum(r["rss_mb"] for r in rows if r["label"] != "ollama_external"),
             "docling_worker": s.docling.pool.state, "docling_busy": s.docling.worker_busy,
             "keep_warm_min": s.settings.get("docling.keep_warm_min"),
             "ollama_models": [{"name": p.get("name"), "size": p.get("size"), "size_vram": p.get("size_vram"),

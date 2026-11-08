@@ -5,7 +5,7 @@
   python tools/verify_env.py --docling-python D:\\docling-env\\Scripts\\python.exe --artifacts D:\\docling-models
   python tools/verify_env.py --ollama-url http://127.0.0.1:11434 --skip-server
 
-Только стандартная библиотека (проект FoliAnt подгружается, если доступен). Ничего не устанавливает, документы
+Только стандартная библиотека (программа подгружается, если доступна). Ничего не устанавливает, документы
 не читает, конвертацию не запускает. Каждый пункт имеет код V-xx.
 """
 from __future__ import annotations
@@ -28,6 +28,8 @@ from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from app import APP_NAME, APP_SLUG  # noqa: E402
+from app.config import TOKEN_HEADER  # noqa: E402
 
 OK, WARN, FAIL, SKIP = "OK", "WARN", "FAIL", "SKIP"
 RESULTS: list[dict[str, Any]] = []
@@ -220,9 +222,9 @@ def c_disk():
     return (OK if free > 5 else WARN), f"{free:.1f} ГБ свободно на диске проекта"
 
 
-@check("V12", "Сервер FoliAnt: старт, API, MIME, SSE (демо-режим)")
+@check("V12", f"Сервер {APP_NAME}: старт, API, MIME, SSE (демо-режим)")
 def c_server():
-    tmp = Path(tempfile.mkdtemp(prefix="foliant-verify-"))
+    tmp = Path(tempfile.mkdtemp(prefix=f"{APP_SLUG}-verify-"))
     proc = subprocess.Popen([sys.executable, str(ROOT / "start.py"), "--demo", "--no-window", "--data-dir", str(tmp / "данные"),
                              "--idle-exit", "4"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
     try:
@@ -230,7 +232,7 @@ def c_server():
         if not url.startswith("http://127.0.0.1:"):
             return FAIL, f"нет адреса на stdout; stderr={proc.stderr.read()[:300]!r}"
         base, token = url.split("/?token=")
-        h = {"X-FoliAnt-Token": token}
+        h = {TOKEN_HEADER: token}
         info = http(f"{base}/api/system/info", headers=h)
         req = urllib.request.Request(f"{base}/js/main.js", headers=h)
         with urllib.request.urlopen(req, timeout=10) as r:
@@ -258,7 +260,7 @@ def c_offline_audit():
     import ipaddress
 
     import psutil
-    tmp = Path(tempfile.mkdtemp(prefix="foliant-audit-"))
+    tmp = Path(tempfile.mkdtemp(prefix=f"{APP_SLUG}-audit-"))
     proc = subprocess.Popen([sys.executable, str(ROOT / "start.py"), "--demo", "--no-window", "--data-dir", str(tmp / "данные"),
                              "--idle-exit", "6"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
     try:
@@ -266,7 +268,7 @@ def c_offline_audit():
         if not url.startswith("http://127.0.0.1:"):
             return FAIL, f"нет адреса на stdout; stderr={proc.stderr.read()[:300]!r}"
         base, token = url.split("/?token=")
-        h = {"X-FoliAnt-Token": token}
+        h = {TOKEN_HEADER: token}
         for path in ("/api/system/info", "/api/ollama/status", "/api/models", "/api/docling/status", "/api/search/options", "/api/diagnostics/report",
                      "/api/system/licenses", "/api/profiles/suggest", "/api/system/memory"):
             try:
@@ -586,7 +588,7 @@ def check_docling_convert(py: str, artifacts: str | None, worker: str | None = N
 # ------------------------------------------------------------------------------------
 def render() -> str:
     marks = {OK: "[ OK ]", WARN: "[WARN]", FAIL: "[FAIL]", SKIP: "[skip]"}
-    lines = [f"FoliAnt verify_env  {time.strftime('%Y-%m-%d %H:%M:%S')}  {platform.platform()}", ""]
+    lines = [f"{APP_NAME} verify_env  {time.strftime('%Y-%m-%d %H:%M:%S')}  {platform.platform()}", ""]
     for r in RESULTS:
         lines.append(f"{marks[r['status']]} {r['code']:<4} {r['title']}")
         if r["detail"]:
@@ -597,7 +599,7 @@ def render() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Проверка окружения FoliAnt")
+    ap = argparse.ArgumentParser(description=f"Проверка окружения {APP_NAME}")
     ap.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     ap.add_argument("--docling-python", help="python.exe окружения Docling")
     ap.add_argument("--artifacts", help="папка моделей Docling (artifacts_path)")
@@ -607,7 +609,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--scan-check", nargs="?", const="", default=None, metavar="МОДЕЛЬ",
                     help="проверки Ollama для полного скана (V40–V42): символы на токен, молчаливое усечение, think; грузит модель, может занять минуты")
     ap.add_argument("--skip-ollama", action="store_true")
-    ap.add_argument("--skip-server", action="store_true", help="не запускать пробный сервер FoliAnt")
+    ap.add_argument("--skip-server", action="store_true", help=f"не запускать пробный сервер {APP_NAME}")
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "verify_report")
     ap.add_argument("--dump-samples", nargs="?", const=str(ROOT / "data" / "verify_samples"), default=None,
                     help="сохранить сырые ответы Ollama и nvidia-smi в папку (по умолчанию data/verify_samples) — для сверки формата")

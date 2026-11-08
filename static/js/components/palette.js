@@ -5,8 +5,7 @@ import { t } from '../i18n.js';
 import { Icon } from '../icons.js';
 import { pushCloser } from '../hotkeys.js';
 import { taskTitle } from '../events.js';
-
-const PAGES = ['search', 'docling', 'models', 'history', 'settings'];
+import { visiblePages } from '../nav.js';
 
 export function Palette() {
   const [open, setOpen] = useState(false);
@@ -28,7 +27,7 @@ export function Palette() {
   }, []);
   useEffect(() => { if (open && input.current) input.current.focus(); }, [open]);
   const items = useMemo(() => {
-    const pages = [...PAGES, ...(state.sys.demo || state.sys.dev ? ['lab'] : [])].map((p) => ({ key: p, icon: p, label: t(`nav.${p}`), hash: `#/${p}` }));
+    const pages = visiblePages(state.sys).map((p) => ({ key: p.id, icon: p.icon, label: t(`nav.${p.id}`), hash: `#/${p.id}` }));
     const active = Object.values(tasks).filter((x) => ['running', 'paused', 'queued', 'pausing'].includes(x.state))
       .map((x) => ({ key: x.id, icon: 'lab', label: `${t('palette.task')}: ${taskTitle(x)}`, hash: `#/task/${x.id}` }));
     const q = query.trim().toLowerCase();

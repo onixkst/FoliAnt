@@ -1,6 +1,6 @@
 @echo off
 setlocal
-rem FoliAnt launcher (no admin rights needed). Arguments go to start.py, e.g.: Start.bat --demo
+rem Program launcher (no admin rights needed). Arguments go to start.py, e.g.: Start.bat --demo
 rem By default the app starts WITHOUT a console window (pythonw), so it cannot be closed by accident.
 rem   Start.bat --console   run with a visible console (for troubleshooting)
 rem   Start.bat --quit      stop the running app
@@ -9,6 +9,14 @@ cd /d "%~dp0"
 set PYTHONUTF8=1
 set PYTHONIOENCODING=utf-8
 chcp 65001 >nul
+rem --- program name and version come from app\__init__.py (the single source); console messages look like Name@Version: text ---
+set "APP_NAME=App"
+set "APP_VER="
+if exist "app\__init__.py" for /f "tokens=1,2 delims== " %%a in ('findstr /b /c:"APP_NAME" /c:"__version__" "app\__init__.py"') do (
+  if "%%a"=="APP_NAME" set "APP_NAME=%%~b"
+  if "%%a"=="__version__" set "APP_VER=%%~b"
+)
+set "APP_TAG=%APP_NAME%@%APP_VER%"
 
 rem --- find Python: the venv next to the program first (created by Install.bat / Setup.bat), then a system Python ---
 set "PY="
@@ -26,7 +34,7 @@ if not defined PY (
   where pythonw >nul 2>nul && set "PYW=pythonw"
 )
 if not defined PY (
-  echo [FoliAnt] Python not found. Run Setup.bat to create the .venv, or install the program with Install.bat from the setup package.
+  echo %APP_TAG%: Python not found. Run Setup.bat to create the .venv, or install the program with Install.bat from the setup package.
   pause
   exit /b 1
 )
@@ -46,7 +54,7 @@ if "%VISIBLE%"=="1" (
   set "RC=%ERRORLEVEL%"
   if not "%RC%"=="0" (
     echo.
-    echo [FoliAnt] Exit code %RC%. Details: data\logs\start.log
+    echo %APP_TAG%: Exit code %RC%. Details: data\logs\start.log
     pause
   )
   exit /b %RC%

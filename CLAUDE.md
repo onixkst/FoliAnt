@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-FoliAnt — локальная офлайн-программа для Windows: конвертирует документы в Markdown через Docling и ищет по ним локальной моделью Ollama (полный скан, RAG, гибрид, точные слова). Код, комментарии, документация и тексты интерфейса — на русском; идентификаторы — на английском. Требования — `docs/TZ.md`, устройство — `docs/ARCHITECTURE.md`. Название программы задаёт `APP_NAME` в `app/__init__.py`.
+FoliAnt — локальная офлайн-программа для Windows: конвертирует документы в Markdown через Docling и ищет по ним локальной моделью Ollama (полный скан, RAG, гибрид, точные слова). Код, комментарии, документация и тексты интерфейса — на русском; идентификаторы — на английском. Требования — `docs/TZ.md`, устройство — `docs/ARCHITECTURE.md`. Название и версия задаются только в `app/__init__.py` (`APP_NAME`, `__version__`; производные `APP_SLUG`, `APP_TAG`, `get_logger()`): не пишите имя программы строкой — в Python берите оттуда, в сообщения консоли — `app/console.py::say` (формат `Название@Версия: текст`), в JS — `state.sys.name`, в текстах i18n — `{app}` / `{version}`, в `.bat` — `%APP_TAG%`; это проверяет `tests/test_branding.py`.
 
 ## Команды
 
@@ -36,7 +36,7 @@ python tools/gen_licenses.py --from dist/FoliAnt-setup/program/LICENSES   # об
 
 **Данные и настройки.** SQLite в WAL (`data/app.db`), схема меняется только добавлением строк в конец `MIGRATIONS` (`app/core/migrations.py`). Все настройки и их значения по умолчанию описаны в одном реестре `DEFINITIONS` (`app/core/settings.py`); параметры модели, скана, RAG, Docling, сравнения лежат в своих `options.py`/`params.py` и подключаются как JSON-настройки с валидаторами. Профили (`app/profiles.py`) и встроенные профили под железо (`app/hardware_profiles.py`) накладываются через `SettingsStore.set_many`.
 
-**Фронтенд** — ES-модули без сборки (`static/`, Preact + htm из `static/vendor/`, pdf.js там же). Глобальное состояние — `static/js/store.js`; страницы в `static/js/pages/`, компоненты в `components/`. CSP запрещает инлайновые скрипты и внешние ресурсы. **Все видимые тексты — только в `i18n/ru.json` и `en.json`** (плюс `help.*.json` для справки «?»); `tests/test_i18n_static.py` проверяет паритет ключей, отсутствие кириллицы в JS/Python-строках интерфейса и что для каждого параметра есть справка. После добавления ключа JSON сортируется по ключам.
+**Фронтенд** — ES-модули без сборки (`static/`, Preact + htm из `static/vendor/`, pdf.js там же). Глобальное состояние — `static/js/store.js`; страницы в `static/js/pages/`, компоненты в `components/`; порядок, значки и видимость пунктов меню — в `static/js/nav.js` (меню, быстрый переход Ctrl+K и маршрут по умолчанию читают его). CSP запрещает инлайновые скрипты и внешние ресурсы. **Все видимые тексты — только в `i18n/ru.json` и `en.json`** (плюс `help.*.json` для справки «?»); `tests/test_i18n_static.py` проверяет паритет ключей, отсутствие кириллицы в JS/Python-строках интерфейса и что для каждого параметра есть справка. После добавления ключа JSON сортируется по ключам.
 
 **Windows-специфика** изолирована в `app/platform_win.py` (+ `desktop.py`) и тестируется подменой платформы/`ctypes`-объектов на Linux. Завершение: `app/exitguard.py` (сторож принудительного выхода, задание «убить потомков»); значок в трее — `app/tray.py` (pystray, необязателен).
 

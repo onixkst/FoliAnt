@@ -1,4 +1,4 @@
-// Сквозная проверка раздела «Модели» в headless-Chromium (демо-режим: заглушка Ollama, без nvidia-smi).
+// Сквозная проверка разделов «Параметры моделей» и «Память машины» в headless-Chromium (демо-режим: заглушка Ollama, без nvidia-smi).
 // node tests/browser/e2e_models.js "<url с токеном>" "<адрес заглушки Ollama>"
 const { chromium } = require('playwright');
 const fail = (msg) => { console.error('FAIL: ' + msg); process.exitCode = 1; };
@@ -30,10 +30,21 @@ let step = 'start';
     assert(/Ollama 0\.0\.0-fake/.test(await text('.ollama-status')), 'статус Ollama в левом меню');
 
     step = 'видеокарта не определена';
-    // видеокарта не определена → ручной ввод VRAM
-    assert(/Видеокарта не определена/.test(await text('.gpu-row, .card:has(h2:has-text("Видеокарта"))')), 'GPU не определена');
+    // видеокарта теперь в разделе «Память машины»: не определена → ручной ввод VRAM
+    assert(await page.locator('.card:has(h2:has-text("Видеокарта"))').count() === 0, 'видеокарты больше нет на странице моделей');
+    await page.evaluate(() => { location.hash = '#/memory'; });
+    await page.waitForSelector('.card:has(h2:has-text("Видеокарта"))');
+    assert(/Видеокарта не определена/.test(await text('.card:has(h2:has-text("Видеокарта"))')), 'GPU не определена');
     await page.fill('input.narrow', '8');
     await page.press('input.narrow', 'Tab');
+    step = 'ОЗУ и память программы';
+    await page.waitForSelector('.ram-stats');
+    const ramText = await text('.ram-stats');
+    assert(/Всего/.test(ramText) && /Занято/.test(ramText) && /Свободно/.test(ramText), 'подробности ОЗУ: ' + ramText);
+    assert(await page.locator('.card:has(h2:has-text("Память, занятая программой"))').count() === 1, 'карточка памяти программы');
+    assert(/Память машины/.test(await text('.sidebar a.active')), 'активный пункт меню');
+    await page.evaluate(() => { location.hash = '#/models'; });
+    await page.waitForSelector('.models-table');
 
     step = 'выбор активной LLM';
     // выбор активной LLM → оценка VRAM

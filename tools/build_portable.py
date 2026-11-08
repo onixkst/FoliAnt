@@ -32,10 +32,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT))
 import check_wheels as cw  # noqa: E402
+from app import APP_NAME, APP_SLUG  # noqa: E402
 from app.config import target_python_version  # noqa: E402
 
 PY_INSTALLER_URL = "https://www.python.org/ftp/python/{v}/python-{v}-amd64.exe"
-PACKAGE_NAME = "FoliAnt-setup"
+PACKAGE_NAME = f"{APP_NAME}-setup"
 INSTALLER_DIR = Path(__file__).resolve().parent / "installer"
 INSTALLER_FILES = ("Install.bat", "install.py")
 # Что входит в программу (остальное — тесты, отчёты, данные, окружения — нет)
@@ -48,28 +49,28 @@ REQUIRED_PACKAGES = ("fastapi", "uvicorn", "httpx", "numpy", "psutil", "pypdfium
                      "pydantic", "anyio", "h11", "pywebview", "pystray", "pillow", "six")
 BINARY_PACKAGES = ("numpy", "pydantic-core", "pypdfium2", "psutil", "rapidfuzz", "pillow")     # у них колесо обязано быть win_amd64
 README_INSTALL = """\
-FoliAnt — комплект установки / setup package
+{app} — комплект установки / setup package
 ============================================
 
 RU
   1. Распакуйте архив целиком в любую папку и запустите Install.bat (права администратора не нужны).
   2. Скрипт спросит папку установки, при необходимости установит Python {python} для текущего пользователя, создаст в папке
      виртуальное окружение .venv и поставит библиотеки из папки wheels (интернет не нужен).
-  3. Запуск: Start.bat в папке установки или ярлык FoliAnt. Остановить: Start.bat --quit. Журнал: data\\logs\\start.log.
-  4. Docling и Ollama в комплект не входят — они настраиваются в разделах «Docling» и «Модели».
+  3. Запуск: Start.bat в папке установки или ярлык {app}. Остановить: Start.bat --quit. Журнал: data\\logs\\start.log.
+  4. Docling и Ollama в комплект не входят — они настраиваются в разделах «Подготовка документов» и «Параметры моделей».
   5. Обновление: запустите Install.bat и укажите ту же папку — программа и .venv заменятся, папка data сохранится.
   6. Удаление: удалите папку установки (Python {python} при желании — в «Параметры → Приложения»).
-  Без диалогов: Install.bat --target D:\\FoliAnt --yes
+  Без диалогов: Install.bat --target D:\\{app} --yes
 
 EN
   1. Unpack the whole archive anywhere and run Install.bat (no administrator rights needed).
   2. The script asks for the install folder, installs Python {python} for the current user if it is missing, creates a .venv
      virtual environment in that folder and installs the libraries from the wheels folder (no internet needed).
-  3. Start with Start.bat in the install folder or the FoliAnt shortcut. Stop: Start.bat --quit. Log: data\\logs\\start.log.
-  4. Docling and Ollama are not included; set them up on the Docling and Models pages.
+  3. Start with Start.bat in the install folder or the {app} shortcut. Stop: Start.bat --quit. Log: data\\logs\\start.log.
+  4. Docling and Ollama are not included; set them up on the Document preparation and Model parameters pages.
   5. To update, run Install.bat again and choose the same folder: the program and .venv are replaced, data is kept.
   6. To uninstall, delete the install folder (and Python {python} in Settings → Apps if you want).
-  Unattended: Install.bat --target D:\\FoliAnt --yes
+  Unattended: Install.bat --target D:\\{app} --yes
 """
 
 
@@ -175,7 +176,7 @@ def sha256(path: Path) -> str:
 
 def write_manifest(out: Path, version: str, py_version: str) -> Path:
     files = [p for p in sorted(out.rglob("*")) if p.is_file() and p.name != "manifest.json"]
-    body = {"name": PACKAGE_NAME, "version": version, "python": py_version, "built": time.strftime("%Y-%m-%d %H:%M:%S"),
+    body = {"name": PACKAGE_NAME, "app_name": APP_NAME, "version": version, "python": py_version, "built": time.strftime("%Y-%m-%d %H:%M:%S"),
             "files": [{"path": p.relative_to(out).as_posix(), "size": p.stat().st_size, "sha256": sha256(p)} for p in files]}
     path = out / "manifest.json"
     path.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -248,8 +249,8 @@ def build(out: Path, *, py_version: str | None = None, python_installer: Path | 
         shutil.copy2(INSTALLER_DIR / name, out / name)
     (out / "PYTHON_VERSION").write_text(py_version + "\n", encoding="utf-8")
     (program / "PYTHON_VERSION").write_text(py_version + "\n", encoding="utf-8")       # программа знает целевую версию (предупреждение при несовпадении)
-    (out / "README-INSTALL.txt").write_text(README_INSTALL.format(python=py_version), encoding="utf-8")
-    tmp = Path(tempfile.mkdtemp(prefix="foliant-build-"))
+    (out / "README-INSTALL.txt").write_text(README_INSTALL.format(python=py_version, app=APP_NAME), encoding="utf-8")
+    tmp = Path(tempfile.mkdtemp(prefix=f"{APP_SLUG}-build-"))
     try:
         installer = out / "python" / f"python-{py_version}-amd64.exe"
         installer.parent.mkdir()
