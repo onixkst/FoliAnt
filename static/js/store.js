@@ -20,6 +20,7 @@ export const state = {
   modelsData: null,        // ответ /api/models
   gpu: null,               // ответ /api/gpu
   paramsSpec: null,        // /api/params/spec
+  palette: false,          // открыта палитра быстрого перехода (Ctrl+K)
   exitDialog: false,       // открыт диалог выхода
   exited: null,            // null | 'quit' | 'background' — экран после выхода
   exitClosed: false,       // окно закрыто программой

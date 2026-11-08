@@ -31,7 +31,13 @@ const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
     assert(await page.locator('.palette').count() === 0, 'Esc закрывает палитру');
     await page.locator('.kbd-btn >> nth=2').click();
     await page.keyboard.press('Control+J');
-    await page.waitForFunction(async () => (await (await fetch('/api/settings')).json()).values['ui.hotkeys']['nav.palette'] === 'Ctrl+J');
+    // асинхронная функция в waitForFunction возвращает Promise (всегда «истину»), поэтому опрашиваем сервер сами
+    for (let i = 0; i < 50; i += 1) {
+      const saved = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).values['ui.hotkeys']['nav.palette']);
+      if (saved === 'Ctrl+J') break;
+      assert(i < 49, 'сочетание Ctrl+J не сохранилось на сервере: ' + saved);
+      await page.waitForTimeout(100);
+    }
     await page.keyboard.press('Control+K');
     assert(await page.locator('.palette').count() === 0, 'старая комбинация больше не работает');
     await page.keyboard.press('Control+J');

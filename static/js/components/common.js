@@ -1,11 +1,11 @@
 import { html, useState } from '../lib.js';
 import { Icon } from '../icons.js';
 import { t } from '../i18n.js';
-import { setState } from '../store.js';
+import { openHelp } from './help.js';
 
 export const HelpButton = ({ id }) => html`
   <button type="button" class="icon-btn help-btn" aria-label=${t('help.open')} title=${t('help.open')}
-          onClick=${() => setState({ help: id })}><${Icon} name="help" size=${16} /></button>`;
+          onClick=${() => openHelp(id)}><${Icon} name="help" size=${16} /></button>`;
 
 export const Switch = ({ checked, onChange, label, disabled }) => html`
   <label class="switch">

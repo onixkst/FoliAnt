@@ -1,5 +1,5 @@
 // Горячие клавиши: назначения хранятся в настройке `ui.hotkeys` ({действие: комбинация}), обработчик один на всё окно.
-import { state } from './store.js';
+import { state, setState } from './store.js';
 
 export const ACTIONS = ['search.run', 'ui.close', 'nav.palette'];
 const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph']);
@@ -8,6 +8,20 @@ const closers = [];     // стек закрывателей: Esc закрыва
 export function pushCloser(fn) {
   closers.push(fn);
   return () => { const i = closers.lastIndexOf(fn); if (i >= 0) closers.splice(i, 1); };
+}
+
+// Палитра быстрого перехода: состояние и закрыватель по Esc выставляются сразу при нажатии, а не после отрисовки компонента.
+let releasePaletteCloser = null;
+
+export function openPalette() {
+  if (state.palette) return;
+  releasePaletteCloser = pushCloser(closePalette);
+  setState({ palette: true });
+}
+
+export function closePalette() {
+  if (releasePaletteCloser) { releasePaletteCloser(); releasePaletteCloser = null; }
+  setState({ palette: false });
 }
 
 export function defaultHotkeys() {
@@ -41,8 +55,36 @@ export function runAction(action) {
   } else if (action === 'search.run') {
     if (state.route.page === 'search') window.dispatchEvent(new Event('foliant-search-run'));
   } else if (action === 'nav.palette') {
-    window.dispatchEvent(new Event('foliant-palette'));
+    openPalette();
   }
+}
+
+// Запись нового сочетания для действия `action`. Слушатель вешается сразу при нажатии кнопки, а не после отрисовки: клавиша, нажатая
+// тотчас после клика, не должна потеряться. `onHint({key, params})` / `onHint(null)` — подсказка об ошибке; `onCombo(combo)` — готовое сочетание.
+let stopListening = null;
+
+export function stopCapture() {
+  if (stopListening) { stopListening(); stopListening = null; }
+  if (state.hotkeyCapture) setState({ hotkeyCapture: null });
+}
+
+export function startCapture(action, { onHint, onCombo }) {
+  stopCapture();
+  const onKey = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === 'Escape') { onHint(null); stopCapture(); return; }
+    const combo = comboFromEvent(e);
+    if (!combo) return;
+    if (!isAcceptable(combo)) { onHint({ key: 'hotkeys.need_modifier' }); return; }
+    const other = ACTIONS.find((a) => a !== action && bindings()[a] === combo);
+    if (other) { onHint({ key: 'hotkeys.conflict', params: { action: other } }); return; }
+    onHint(null);
+    stopCapture();
+    onCombo(combo);
+  };
+  window.addEventListener('keydown', onKey, true);
+  stopListening = () => window.removeEventListener('keydown', onKey, true);
+  setState({ hotkeyCapture: action });
 }
 
 export function installHotkeys() {
