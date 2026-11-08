@@ -1,6 +1,6 @@
 // Результаты полного скана: итог, предупреждения, три вида находок, просмотрщик источника.
 import { html, useEffect, useMemo, useState } from '../lib.js';
-import { useStore, state, toast } from '../store.js';
+import { useStore, state, reportError } from '../store.js';
 import { t, tn } from '../i18n.js';
 import { Icon } from '../icons.js';
 import { Segmented, CopyButton, saveTextFile, Switch, HelpButton } from './common.js';
@@ -190,10 +190,10 @@ export function ScanResults({ id }) {
   const checkHybrid = async () => {                  // сколько окон с находками пропустил бы гибрид
     setRecallBusy(true);
     try { setRecall(await post(`/search/${id}/hybrid-recall`, {})); }
-    catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    catch (e) { reportError(e); }
     setRecallBusy(false);
   };
-  const mark = (f, ok) => markQuoteOk(id, f, ok).catch((e) => toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }));
+  const mark = (f, ok) => markQuoteOk(id, f, ok).catch((e) => reportError(e));
   const q = res.findings.reduce((a, f) => ({ ok: a.ok + f.q_ok, near: a.near + f.q_near, bad: a.bad + f.q_bad }), { ok: 0, near: 0, bad: 0 });
   return html`<div class=${`results${target ? ' with-viewer' : ''}`}>
     <div class="results-main">

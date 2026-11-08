@@ -1,6 +1,6 @@
 // История запусков: фильтры, повтор с теми же настройками, продолжение, экспорт, очистка.
 import { html, useState, useEffect, useMemo } from '../lib.js';
-import { useStore, setState, state, toast } from '../store.js';
+import { useStore, setState, state, toast, reportError } from '../store.js';
 import { t } from '../i18n.js';
 import { get, post } from '../api.js';
 import { Icon } from '../icons.js';
@@ -98,7 +98,7 @@ export function HistoryPage() {
         reopened: { id: x.id, title: taskTitle(x), state: r.state, resumable: r.resumable } } });
       if (r.skipped.length) toast('warn', 'history.reopen_skipped', { n: r.skipped.length });
       location.hash = `#/${r.page === 'history' ? 'history' : r.page}`;
-    } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    } catch (e) { reportError(e); }
   };
   const remove = async (body, confirmKey, params) => {
     if (!window.confirm(t(confirmKey, params))) return;
@@ -108,7 +108,7 @@ export function HistoryPage() {
       if (r.skipped.length) toast('warn', 'history.skipped_active', { n: r.skipped.length });
       setSel(new Set());
       await loadMore(true);
-    } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    } catch (e) { reportError(e); }
     setMenu(false);
   };
   const toggle = (id) => { const n = new Set(sel); if (n.has(id)) n.delete(id); else n.add(id); setSel(n); };
@@ -119,7 +119,7 @@ export function HistoryPage() {
     try {
       const r = await post('/history/export', all ? { all: true } : { ids: picked });
       toast('success', 'history.exported', { name: r.name, n: r.runs });
-    } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    } catch (e) { reportError(e); }
   };
 
   return html`<${PageHeader} title=${t('nav.history')}><${HelpButton} id="history" /></${PageHeader}>

@@ -1,6 +1,6 @@
 // Документы и отчёт качества: светофор, страницы, «Переделать с OCR», «Отметить как нормальную», привязка исходников.
 import { html, useState, useEffect } from '../../lib.js';
-import { useStore, toast } from '../../store.js';
+import { useStore, toast, reportError } from '../../store.js';
 import { t, tn, has } from '../../i18n.js';
 import { get, post } from '../../api.js';
 import { formatDateTime } from '../../format.js';
@@ -29,7 +29,7 @@ function DocRow({ doc, caps }) {
   const pages = q.pages || [];
   const canRedo = caps?.page_range !== false && doc.src_exists;
   const act = async (path, body, okKey) => {
-    try { await post(path, body); if (okKey) toast('success', okKey); await loadDocs(); } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    try { await post(path, body); if (okKey) toast('success', okKey); await loadDocs(); } catch (e) { reportError(e); }
   };
   const flagged = pages.filter((p) => p.flags.length && !p.ok).map((p) => p.page);
   return html`<tr key=${doc.id} class="doc-row"><td><button type="button" class="icon-btn" aria-expanded=${open} aria-label=${t('docling.expand')} onClick=${() => setOpen(!open)}>
@@ -72,7 +72,7 @@ export function DocsCard() {
       const res = await post('/docling/bind', { src_root: r[0] });
       toast(res.bound.length ? 'success' : 'info', 'docling.toast.bound', { n: res.bound.length, amb: res.ambiguous.length, miss: res.missing.length });
       await loadDocs();
-    } catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    } catch (e) { reportError(e); }
   };
   const shown = docs.map((d) => ({ ...d, md_name: d.md_path.split(/[\\/]/).pop(), src_name: d.src_path ? d.src_path.split(/[\\/]/).pop() : '' }))
     .filter((d) => !q || d.md_name.toLowerCase().includes(q.toLowerCase()) || d.src_name.toLowerCase().includes(q.toLowerCase()));

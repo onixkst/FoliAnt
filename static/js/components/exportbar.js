@@ -2,7 +2,7 @@
 import { html, useState } from '../lib.js';
 import { t } from '../i18n.js';
 import { get, post } from '../api.js';
-import { toast } from '../store.js';
+import { reportError } from '../store.js';
 import { Icon } from '../icons.js';
 import { CopyButton } from './common.js';
 
@@ -12,10 +12,10 @@ export function ExportBar({ id, disabled }) {
   const run = async (format) => {
     setBusy(true);
     try { setDone(await post(`/export/${id}`, { format })); }
-    catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    catch (e) { reportError(e); }
     setBusy(false);
   };
-  const open = () => post('/system/open-folder', { path: done.dir }).catch((e) => toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }));
+  const open = () => post('/system/open-folder', { path: done.dir }).catch((e) => reportError(e));
   return html`<div class="export-bar">
     <button type="button" class="btn small" disabled=${disabled || busy} onClick=${() => run('md')}><${Icon} name="download" size=${14} /> ${t('export.md')}</button>
     <button type="button" class="btn small" disabled=${disabled || busy} onClick=${() => run('xlsx')}><${Icon} name="download" size=${14} /> ${t('export.xlsx')}</button>

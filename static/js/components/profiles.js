@@ -1,6 +1,6 @@
 // Профили настроек: список, сохранить / загрузить / дублировать / переименовать / удалить, экспорт и импорт .json.
 import { html, useEffect, useState } from '../lib.js';
-import { state, setState, toast } from '../store.js';
+import { state, setState, toast, reportError } from '../store.js';
 import { t } from '../i18n.js';
 import { get, post, put, del } from '../api.js';
 import { Icon } from '../icons.js';
@@ -8,7 +8,7 @@ import { formatDateTime } from '../format.js';
 import { HelpButton, Switch } from './common.js';
 import { pickPaths, nativeAvailable, pickNative } from './filepicker.js';
 
-const fail = (e) => toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message });
+const fail = reportError;
 
 async function refreshSettings() {
   const s = await get('/settings');

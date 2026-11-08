@@ -1,5 +1,5 @@
 // Загрузка данных об Ollama, моделях и видеокарте и общие действия (используются и страницей анализа документов).
-import { state, setState, toast } from './store.js';
+import { state, setState, toast, reportError } from './store.js';
 import { get, post, put, ApiError } from './api.js';
 
 export async function loadModels(refresh = true) {
@@ -61,7 +61,7 @@ export async function startOllama() {
 
 export async function unloadModels(model) {
   try { await post('/models/unload', model ? { model } : {}); toast('success', 'models.toast.unloaded'); }
-  catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+  catch (e) { reportError(e); }
   return loadModels(false).catch(() => {});
 }
 

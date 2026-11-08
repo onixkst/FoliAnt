@@ -1,6 +1,6 @@
 // Результат сравнения моделей и настроек (2–4 стороны): метрики, согласие по окнам, итоги рядом, окна колонками.
 import { html, useEffect, useMemo, useState } from '../lib.js';
-import { useStore, toast } from '../store.js';
+import { useStore, toast, reportError } from '../store.js';
 import { t } from '../i18n.js';
 import { get, post } from '../api.js';
 import { Icon } from '../icons.js';
@@ -54,7 +54,7 @@ function Pairs({ rep }) {
 function Finals({ id, rep, canUse, onUsed }) {
   const use = async (side) => {
     try { await post(`/search/${id}/compare/use`, { side }); toast('success', 'cmp.used', { side }); onUsed(); }
-    catch (e) { toast('error', 'toast.command_failed', { reason: e.detail?.message || e.message }); }
+    catch (e) { reportError(e); }
   };
   return html`<div class="cmp-finals">${rep.labels.map((side) => {
     const m = rep.metrics[side];

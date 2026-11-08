@@ -43,6 +43,19 @@ let step = 'start';
     assert(/Всего/.test(ramText) && /Занято/.test(ramText) && /Свободно/.test(ramText), 'подробности ОЗУ: ' + ramText);
     assert(await page.locator('.card:has(h2:has-text("Память, занятая программой"))').count() === 1, 'карточка памяти программы');
     assert(/Память машины/.test(await text('.sidebar a.active')), 'активный пункт меню');
+    step = 'полоса VRAM';
+    // видеокарта определена (подмена ответа): полоса занятой видеопамяти, как у ОЗУ
+    await page.route('**/api/gpu*', (r) => r.fulfill({ json: { state: 'ok', gpus: [{ index: 0, name: 'Test GPU', total_mb: 8192, free_mb: 1200 }],
+      index: 0, manual_vram_gb: 0, held_by_ollama_gb: 0, message: '' } }));
+    await page.click('.card:has(h2:has-text("Видеокарта")) button:has-text("Обновить")');
+    await page.waitForSelector('.gpu-row');
+    const vramBar = page.locator('.progress[aria-label="Занято VRAM"]');
+    assert(await vramBar.getAttribute('aria-valuenow') === '85', 'VRAM занято 85 %');
+    assert(await vramBar.locator('.progress-fill.fill-warn').count() === 1, 'от 80 % полоса жёлтая');
+    assert(/занято: 6\.8/.test(await text('.gpu-row')), 'подробности VRAM: ' + await text('.gpu-row'));
+    await page.unroute('**/api/gpu*');
+    await page.click('.card:has(h2:has-text("Видеокарта")) button:has-text("Обновить")');
+    await page.waitForFunction(() => !document.querySelector('.gpu-row'));
     await page.evaluate(() => { location.hash = '#/models'; });
     await page.waitForSelector('.models-table');
 
