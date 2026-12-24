@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+
+# Данные и сборка (не коммитить: колёса, комплекты установки, модели)
+/data/
+/wheels/
+/dist/
+/build/
+*.whl
+*.db
+*.db-wal
+*.db-shm
+
+# Редакторы / ОС
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Node (только для разового получения vendor-файлов)
+node_modules/
+*.tgz
+
+# Внутренние материалы
+/CLAUDE.md
+/.claude/
+/.codex/
+/docs/TZ.md
+/docs/CHECKLIST.md
+/docs/IDEAS.md
+
+# Локальные настройки, журналы и отчёты
+.env
+.env.*
+!.env.example
+*.log
+*.sqlite*
+.coverage
+.coverage.*
+htmlcov/
+.ruff_cache/
+desktop.ini
+/docs/ARCHITECTURE.md

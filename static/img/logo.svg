@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a86dc"/>
+      <stop offset="1" stop-color="#173f78"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <!-- раскрытый фолиант -->
+  <path d="M128 214c-26-16-62-20-92-10V110c30-10 66-6 92 10z" fill="#f4f8ff"/>
+  <path d="M128 214c26-16 62-20 92-10V110c-30-10-66-6-92 10z" fill="#d9e6fa"/>
+  <path d="M128 120v94" stroke="#173f78" stroke-width="5" stroke-linecap="round"/>
+  <g stroke="#9db8e0" stroke-width="5" stroke-linecap="round" fill="none">
+    <path d="M58 138c18-4 38-3 54 4"/>
+    <path d="M58 160c18-4 38-3 54 4"/>
+    <path d="M200 138c-18-4-38-3-54 4"/>
+    <path d="M200 160c-18-4-38-3-54 4"/>
+  </g>
+  <!-- муравей -->
+  <g fill="#ffc24a" stroke="#ffc24a">
+    <ellipse cx="160" cy="88" rx="22" ry="17" stroke="none"/>
+    <circle cx="124" cy="92" r="11" stroke="none"/>
+    <circle cx="96" cy="84" r="14" stroke="none"/>
+    <g fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M86 72c-8-12-6-24 2-34M92 70c2-14 10-24 20-28"/>
+      <path d="M120 100l-14 20M128 102l2 22M138 100l16 20"/>
+      <path d="M120 98l-26 8"/>
+    </g>
+  </g>
+  <circle cx="92" cy="82" r="3.2" fill="#173f78"/>
+</svg>

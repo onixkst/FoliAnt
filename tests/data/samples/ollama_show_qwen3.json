@@ -1,0 +1,29 @@
+{
+  "modelfile": "# fake modelfile for qwen3:8b",
+  "parameters": "",
+  "template": "",
+  "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "qwen3",
+    "families": [
+      "qwen3"
+    ],
+    "parameter_size": "8.2B",
+    "quantization_level": "Q4_K_M"
+  },
+  "model_info": {
+    "general.architecture": "qwen3",
+    "general.parameter_count": 8000000000,
+    "qwen3.block_count": 36,
+    "qwen3.attention.head_count": 32,
+    "qwen3.attention.head_count_kv": 8,
+    "qwen3.embedding_length": 4096,
+    "qwen3.context_length": 40960
+  },
+  "capabilities": [
+    "completion",
+    "tools",
+    "thinking"
+  ]
+}

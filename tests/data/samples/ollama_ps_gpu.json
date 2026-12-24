@@ -1,0 +1,13 @@
+{
+  "models": [
+    {
+      "name": "qwen3:8b",
+      "model": "qwen3:8b",
+      "size": 6800000000,
+      "size_vram": 6800000000,
+      "digest": "abc",
+      "expires_at": "2026-01-01T12:05:00Z",
+      "context_length": 8192
+    }
+  ]
+}
