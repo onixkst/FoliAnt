@@ -1,4 +1,0 @@
-# .bat-файлы должны иметь переводы строк CRLF: с LF cmd.exe может неверно разбирать метки и goto
-*.bat text eol=crlf
-*.ico binary
-*.png binary
